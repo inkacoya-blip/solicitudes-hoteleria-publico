@@ -51,12 +51,21 @@ const db = {
   rates: [{ tipo: 'Almuerzo', desde: '' }, { tipo: 'Cena', desde: '' }, { tipo: 'Cena hipocalórica', desde: '' }, { tipo: 'Desayuno', desde: '' }],
   menus: [{ id: '900', fields: { Estado: 'Vigente', Fecha: '2026-12-02T00:00:00Z', AlmuerzoProteico: 'Pollo', CenaProteico: 'Pescado', CenaHipocalorica: 'Ensalada de atún' } }],
   choices: [],
+  // Solicitudes del contrato: hay Cena vigente el 2-dic; el 3-dic la cena fue reemplazada por otra; el almuerzo del 2-dic es solo una sugerencia.
+  requests: [
+    { id: '500', fields: { TipoServicio: 'Cena', FechaServicio: '2026-12-02T00:00:00Z', EstadoSolicitud: 'Oficial', CantidadOficial: 30 } },
+    { id: '501', fields: { TipoServicio: 'Cena', FechaServicio: '2026-12-03T00:00:00Z', EstadoSolicitud: 'Oficial', CantidadOficial: 30 } },
+    { id: '502', fields: { TipoServicio: 'Cena', FechaServicio: '2026-12-03T00:00:00Z', EstadoSolicitud: 'Oficial', CantidadOficial: 25, ReemplazaSolicitudId: 501 } },
+    { id: '503', fields: { TipoServicio: 'Almuerzo', FechaServicio: '2026-12-02T00:00:00Z', EstadoSolicitud: 'Arrastre automático', CantidadOficial: 30 } },
+    { id: '504', fields: { TipoServicio: 'Almuerzo', FechaServicio: '2026-12-04T00:00:00Z', EstadoSolicitud: 'Oficial', CantidadOficial: 28 } }
+  ],
   contract: { id: '7', fields: { DiasServicio: JSON.stringify(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']) } }
 };
 const repo = {
   findChannelByTokenHash: async (hash) => db.channels.find((c) => c.fields.TokenHash === hash),
   findDiner: async (rut, contratoId) => db.diners.find((d) => d.fields.Rut === rut && d.fields.ContratoId === Number(contratoId) && d.fields.Activo !== false),
   findDiners: async (rut) => db.diners.filter((d) => d.fields.Rut === rut),
+  listRequestsSince: async () => db.requests,
   listActiveRates: async () => db.rates,
   listMenusBetween: async () => db.menus,
   listChoicesOf: async (rut, contratoId) => db.choices.filter((c) => c.fields.Rut === rut && c.fields.ContratoId === Number(contratoId)),
@@ -97,6 +106,22 @@ const RUT = '76.123.456-0';
   assert.strictEqual(view.dias[0].comidas[0].opciones.includes('Hipocalórico'), false); // sin tarifa de almuerzo hipo
   assert.strictEqual(view.dias[0].comidas[1].opciones.includes('Hipocalórico'), true);
   assert.strictEqual(view.dias[0].comidas[1].actual, null);
+
+  // Aviso «tu empresa aún no cargó la solicitud»: solo donde NO hay solicitud vigente de esa comida ese día.
+  const flag = (d, comida) => d.comidas.find((m) => m.comida === comida).sinSolicitud;
+  assert.strictEqual(flag(view.dias[0], 'Cena'), false);      // 2-dic: Cena vigente
+  assert.strictEqual(flag(view.dias[0], 'Almuerzo'), true);   // 2-dic: el almuerzo es solo una sugerencia
+  assert.strictEqual(flag(view.dias[1], 'Cena'), false);      // 3-dic: la vigente es la que reemplazó (25)
+  assert.strictEqual(flag(view.dias[2], 'Almuerzo'), false);  // 4-dic: Almuerzo vigente
+  assert.strictEqual(flag(view.dias[2], 'Cena'), true);       // 4-dic: sin Cena
+  // Si no se pueden leer las solicitudes, no se avisa nada (mejor callar que decir algo falso).
+  const blind = createHandlers({ repo: Object.assign({}, repo, { listRequestsSince: async () => { throw new Error('graph'); } }), now: () => clock });
+  const blindView = await blind.lookup({ token: TOKEN, rut: RUT });
+  assert.ok(blindView.dias.every((d) => d.comidas.every((m) => m.sinSolicitud === false)));
+  // Un contrato que pide por horario no tiene filas de Almuerzo/Cena: no se avisa.
+  const byHorario = createHandlers({ repo: Object.assign({}, repo, { getContract: async () => ({ id: '7', fields: Object.assign({}, db.contract.fields, { FormularioPorHorario: JSON.stringify({ servicios: [{ tipo: 'Colación' }] }) }) }) }), now: () => clock });
+  const horarioView = await byHorario.lookup({ token: TOKEN, rut: RUT });
+  assert.ok(horarioView.dias.every((d) => d.comidas.every((m) => m.sinSolicitud === false)));
 
   // Guardar: valida contra lo que realmente se ofrece.
   let saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [

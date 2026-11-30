@@ -16,6 +16,7 @@
  */
 const { hashToken } = require('./hash');
 const core = require('./menuCore');
+const { horarioFormFor } = require('./horarioForm');
 
 const GENERIC_INVALID = { ok: false, message: 'Enlace no válido.' };
 const GENERIC_ERROR = { ok: false, message: 'No fue posible completar la acción. Inténtalo de nuevo.' };
@@ -108,11 +109,15 @@ function createHandlers(deps) {
     const contract = await repo.getContract(contratoId);
     const days = core.editableDays(now, channel.fields.HoraCorte, contract && contract.fields.DiasServicio);
     if (days.length === 0) return { days: [], choiceByClave: {}, contratoId };
-    const [rates, choices, menus] = await Promise.all([
+    const [rates, choices, menus, requests] = await Promise.all([
       repo.listActiveRates(contratoId),
       repo.listChoicesOf(rut, contratoId),
-      repo.listMenusBetween(days[0], days[days.length - 1]).catch(() => [])
+      repo.listMenusBetween(days[0], days[days.length - 1]).catch(() => []),
+      // Si no se puede leer, no se avisa nada (mejor callar que decir algo falso).
+      repo.listRequestsSince(contratoId, days[0]).catch(() => undefined)
     ]);
+    const withRequest = requests ? core.mealsWithRequest(requests) : undefined;
+    const byHorario = Boolean(contract && horarioFormFor(contract.fields.FormularioPorHorario, days[0]));
     const byClave = {};
     choices.forEach((item) => { byClave[item.fields.Clave] = item; });
     const out = [];
@@ -130,7 +135,9 @@ function createHandlers(deps) {
             opciones: meal.opciones,
             actual: existing && meal.opciones.includes(existing.fields.Opcion) ? existing.fields.Opcion : null,
             menuNormal: text.normal,
-            menuHipo: meal.opciones.includes('Hipocalórico') ? text.hipo : ''
+            menuHipo: meal.opciones.includes('Hipocalórico') ? text.hipo : '',
+            // true = la empresa aún no cargó su solicitud de esta comida ese día (no aplica a contratos que piden por horario).
+            sinSolicitud: withRequest !== undefined && !byHorario && !withRequest.has(`${fecha}|${meal.comida}`)
           };
         })
       });

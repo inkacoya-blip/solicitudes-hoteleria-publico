@@ -89,6 +89,26 @@ function mealsOffered(activeTypes) {
   return meals;
 }
 
+/**
+ * Claves «fecha|comida» para las que la empresa YA tiene solicitud vigente (oficial, no reemplazada, con cantidad).
+ * Cuenta también la fila hipocalórica de esa comida (si ya se aplicó antes, la normal puede haber bajado a 0).
+ * Igual criterio que el ERP: una sugerencia automática o una extraordinaria pendiente NO es solicitud vigente.
+ */
+function mealsWithRequest(requests) {
+  const replaced = new Set();
+  requests.forEach((item) => { if (item.fields.ReemplazaSolicitudId) replaced.add(Number(item.fields.ReemplazaSolicitudId)); });
+  const out = new Set();
+  requests.forEach((item) => {
+    const f = item.fields;
+    if (replaced.has(Number(item.id)) || f.EstadoSolicitud !== 'Oficial' || !(Number(f.CantidadOficial) > 0)) return;
+    const tipo = String(f.TipoServicio || '');
+    COMIDAS.forEach((comida) => {
+      if (tipo === comida || tipo === `${comida} hipocalórica` || tipo === `${comida} hipocalórico`) out.add(`${String(f.FechaServicio || '').slice(0, 10)}|${comida}`);
+    });
+  });
+  return out;
+}
+
 function claveEleccion(rut, contratoId, fechaIso, comida) {
   return `${normalizeRut(rut)}|${contratoId}|${fechaIso}|${comida}`;
 }
@@ -135,6 +155,7 @@ module.exports = {
   HORA_CORTE_DEFECTO,
   COMIDAS,
   OPCIONES,
+  mealsWithRequest,
   normalizeRut,
   validateRut,
   horaCorteOf,

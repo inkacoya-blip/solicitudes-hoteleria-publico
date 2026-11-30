@@ -170,16 +170,21 @@
         select.setAttribute('data-comida', meal.comida);
         selects.push(select);
         wrap.appendChild(select);
+        var warn = el('p', { class: 'menu-warn', text: 'La solicitud de tu empresa para este día aún no ha sido cargada. Comunícate con tu supervisor.' });
+        warn.hidden = true;
         var text = el('p', { class: 'menu-text' });
         function refreshText() {
           var value = select.value;
           text.textContent = value === 'Hipocalórico' ? (meal.menuHipo || '') : value === 'Normal' ? (meal.menuNormal || '') : '';
           text.hidden = !text.textContent;
           select.className = value !== initial ? 'menu-changed' : '';
+          // Solo importa si quiere hipocalórico: sin la solicitud de su empresa, el supervisor no puede dejarlo.
+          warn.hidden = !(meal.sinSolicitud && value === 'Hipocalórico');
         }
         select.addEventListener('change', refreshText);
         refreshText();
         wrap.appendChild(text);
+        wrap.appendChild(warn);
         card.appendChild(wrap);
       });
       body.appendChild(card);

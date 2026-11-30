@@ -4,7 +4,7 @@
  * (los filtros de fecha y de columnas sin índice de Graph han fallado con «Invalid request»).
  */
 const { getListItems, getListItemById, createListItem, updateListItem } = require('./graph');
-const { getContract, getClientName } = require('./repository');
+const { getContract, getClientName, listRecentServiceRequests } = require('./repository');
 
 const LISTS = {
   channels: 'ICH_MENU_CANALES',
@@ -61,6 +61,11 @@ async function listChoicesOf(rut, contratoId) {
   return items.filter((item) => Number(item.fields.ContratoId) === num(contratoId));
 }
 
+/** Solicitudes del contrato desde una fecha (para saber si la empresa ya cargó la de cada día). */
+function listRequestsSince(contratoId, desdeIso) {
+  return listRecentServiceRequests(num(contratoId), desdeIso);
+}
+
 function createChoice(fields) {
   return createListItem(LISTS.choices, fields);
 }
@@ -76,6 +81,7 @@ module.exports = {
   listActiveRates,
   listMenusBetween,
   listChoicesOf,
+  listRequestsSince,
   createChoice,
   updateChoice,
   getContract,

@@ -301,6 +301,7 @@ input[type="file"] { width: 100%; padding: 9px 10px; border: 1px dashed var(--ac
 .menu-meal label { margin: 10px 0 4px; }
 .menu-meal select { font-weight: 600; }
 .menu-meal select.menu-changed { border-color: var(--accent); background: #eef4f7; }
+.menu-warn { margin: 6px 0 0; padding: 8px 10px; font-size: 0.85rem; line-height: 1.35; color: #7a4b00; background: #fff4dc; border: 1px solid #f0cf8a; border-radius: 6px; }
 .menu-text { margin: 4px 0 0; font-size: 0.82rem; color: var(--muted); line-height: 1.35; }
 .menu-note { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); line-height: 1.4; }
 .menu-privacy { margin: 18px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
