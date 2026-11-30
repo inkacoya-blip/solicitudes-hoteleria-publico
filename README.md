@@ -72,6 +72,19 @@ Es la otra mitad de la pestaña «Piezas y personal» del ERP: allá se cargan c
 Pruebas (SharePoint simulado en memoria): `node pruebas/_hkCore.test.js && node pruebas/_hk.test.js && node pruebas/_bpm.test.js`.
 El ERP debe haberse abierto antes con una cuenta administradora para que existan las listas nuevas (esquema 3.67.0).
 
+## Menú por trabajador (`menu.html` + `menu.js`, API `/api/menu/<acción>`)
+
+Cada trabajador elige, día por día, su **almuerzo y/o cena**: Normal, Hipocalórico o No come. Quien no elige = Normal (no se guarda nada). El ERP suma las elecciones por empresa, día y comida (Solicitudes → «Menú de trabajadores») y las lleva a Solicitudes.
+
+- **Un enlace/QR por empresa** (contrato): `menu.html#/m/<token>`. El token va en el fragmento, se borra de la barra y se compara por hash (igual que los demás canales). Lista `ICH_MENU_CANALES`, que genera el ERP.
+- **No es una página abierta**: el trabajador escribe su RUT y debe estar en la lista `ICH_COMENSALES` **de esa empresa** (RUT normalizado, sin puntos ni guion, con dígito verificador válido). Se le saluda solo por su primer nombre. Máximo 20 RUT fallidos por enlace en 10 minutos (en memoria de la instancia: es freno de mejor esfuerzo, no una cuota exacta).
+- **Qué se ofrece lo decide el servidor**: comidas con tarifa activa del contrato (`Almuerzo`, `Cena`), «Hipocalórico» solo si hay tarifa de `… hipocalórico/a`, solo días en que el contrato opera, desde hoy hasta 14 días adelante, y hasta la **hora de corte** (por defecto 20:00 del día anterior; configurable por enlace en `HoraCorte`). Pasada la hora, el día no se cambia.
+- **Menú del día**: se muestra desde la minuta vigente del ERP (`ICH_MINUTAS_DIARIAS`, no borradores) si existe ese día.
+- **Qué se guarda** (`ICH_MENU_ELECCIONES`, una fila por RUT, contrato, día y comida; clave única): RUT, fecha, comida, opción, hora de registro y canal. **Sin nombres, sin salud en texto libre.** El ERP borra las elecciones de más de 30 días.
+- Doble toque seguro: un cambio repetido actualiza la misma fila.
+- Lógica: `api/shared/menuCore.js` (reglas puras), `menuHandlers.js` (acciones), `menuRepository.js` (Graph). Pruebas: `node pruebas/_menu.test.js`.
+- Requiere haber abierto el ERP v1.179+ con una cuenta administradora (esquema 3.88.0: crea `ICH_MENU_CANALES`, `ICH_COMENSALES`, `ICH_MENU_ELECCIONES`). La app de Entra ya tiene `Sites.Selected` sobre el sitio, así que no hay permisos nuevos.
+
 ## Qué falta para desplegar (requiere permisos que no tengo)
 
 1. **Entra ID App Registration**, con permiso de aplicación (no delegado)

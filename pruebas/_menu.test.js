@@ -1,0 +1,168 @@
+const assert = require('assert');
+const { hashToken } = require('../api/shared/hash');
+const core = require('../api/shared/menuCore');
+const { createHandlers } = require('../api/shared/menuHandlers');
+
+// ---------- Reglas puras ----------
+assert.strictEqual(core.normalizeRut('10.826.888-k'), '10826888K');
+assert.strictEqual(core.validateRut('76.123.456-0'), true);
+assert.strictEqual(core.validateRut('76.123.456-1'), false);
+assert.strictEqual(core.validateRut('abc'), false);
+
+// Corte: 20:00 del día anterior, hora de Chile (diciembre = UTC-3).
+const at = (iso) => new Date(iso);
+assert.strictEqual(core.cutoffPassed('2026-12-02', '20:00', at('2026-12-01T22:59:00Z')), false); // 19:59 Chile
+assert.strictEqual(core.cutoffPassed('2026-12-02', '20:00', at('2026-12-01T23:01:00Z')), true);  // 20:01 Chile
+assert.strictEqual(core.cutoffPassed('2026-12-02', undefined, at('2026-12-01T23:01:00Z')), true);  // por defecto 20:00
+assert.strictEqual(core.cutoffPassed('2026-12-02', '22:00', at('2026-12-01T23:01:00Z')), false);   // configurable
+
+// Días editables: a las 10:00 del 1-dic se puede desde el 2-dic hasta el 15-dic (14 días adelante desde hoy).
+let days = core.editableDays(at('2026-12-01T13:00:00Z'), '20:00', undefined);
+assert.strictEqual(days[0], '2026-12-02');
+assert.strictEqual(days[days.length - 1], '2026-12-15');
+// Pasadas las 20:00 del 1-dic, el 2-dic ya no se puede.
+days = core.editableDays(at('2026-12-01T23:30:00Z'), '20:00', undefined);
+assert.strictEqual(days[0], '2026-12-03');
+// Solo los días de servicio del contrato (lunes a viernes).
+days = core.editableDays(at('2026-12-01T13:00:00Z'), '20:00', JSON.stringify(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']));
+assert.ok(days.every((d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5; }));
+
+// Comidas ofrecidas según tarifas: hipocalórico solo si el contrato lo tiene.
+assert.deepStrictEqual(core.mealsOffered(['Almuerzo', 'Cena']).map((m) => m.opciones), [['Normal', 'No come'], ['Normal', 'No come']]);
+assert.deepStrictEqual(core.mealsOffered(['Almuerzo', 'Cena', 'Cena hipocalórica']).map((m) => `${m.comida}:${m.opciones.length}`), ['Almuerzo:2', 'Cena:3']);
+assert.deepStrictEqual(core.mealsOffered(['Desayuno']), []);
+// Una tarifa que empieza en el futuro no cuenta.
+assert.deepStrictEqual(core.activeTypesOn([{ tipo: 'Cena', desde: '' }, { tipo: 'Almuerzo', desde: '2026-12-10' }], '2026-12-05'), ['Cena']);
+
+// ---------- Handlers con SharePoint simulado ----------
+const TOKEN = 'token-de-prueba-mecamin';
+const RUT_OK = '761234560';
+let nextId = 100;
+const db = {
+  channels: [
+    { id: '1', fields: { Estado: 'Activo', ClienteId: 5, ContratoId: 7, TokenHash: hashToken(TOKEN), HoraCorte: '20:00' } },
+    { id: '2', fields: { Estado: 'Inactivo', ClienteId: 5, ContratoId: 7, TokenHash: hashToken('apagado') } }
+  ],
+  diners: [
+    { id: '10', fields: { Rut: RUT_OK, Nombres: 'JUAN CARLOS', ContratoId: 7, Activo: true } },
+    { id: '11', fields: { Rut: '150179866', Nombres: 'OTRO', ContratoId: 8, Activo: true } }, // otra empresa
+    { id: '12', fields: { Rut: '108268883', Nombres: 'DADO DE BAJA', ContratoId: 7, Activo: false } }
+  ],
+  rates: [{ tipo: 'Almuerzo', desde: '' }, { tipo: 'Cena', desde: '' }, { tipo: 'Cena hipocalórica', desde: '' }, { tipo: 'Desayuno', desde: '' }],
+  menus: [{ id: '900', fields: { Estado: 'Vigente', Fecha: '2026-12-02T00:00:00Z', AlmuerzoProteico: 'Pollo', CenaProteico: 'Pescado', CenaHipocalorica: 'Ensalada de atún' } }],
+  choices: [],
+  contract: { id: '7', fields: { DiasServicio: JSON.stringify(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']) } }
+};
+const repo = {
+  findChannelByTokenHash: async (hash) => db.channels.find((c) => c.fields.TokenHash === hash),
+  findDiner: async (rut, contratoId) => db.diners.find((d) => d.fields.Rut === rut && d.fields.ContratoId === Number(contratoId) && d.fields.Activo !== false),
+  listActiveRates: async () => db.rates,
+  listMenusBetween: async () => db.menus,
+  listChoicesOf: async (rut, contratoId) => db.choices.filter((c) => c.fields.Rut === rut && c.fields.ContratoId === Number(contratoId)),
+  createChoice: async (fields) => {
+    if (db.choices.some((c) => c.fields.Clave === fields.Clave)) throw Object.assign(new Error('dup'), { detail: 'The list item already has the value' });
+    db.choices.push({ id: String(nextId++), fields });
+  },
+  updateChoice: async (id, fields) => { Object.assign(db.choices.find((c) => c.id === String(id)).fields, fields); },
+  getContract: async () => db.contract,
+  getClientName: async () => 'MECAMIN'
+};
+let clock = at('2026-12-01T13:00:00Z'); // 10:00 en Chile
+const handlers = createHandlers({ repo, now: () => clock });
+const RUT = '76.123.456-0';
+
+(async () => {
+  // Enlace malo o apagado: siempre la misma respuesta.
+  assert.strictEqual((await handlers.resolve({ token: 'otro' })).ok, false);
+  assert.strictEqual((await handlers.resolve({ token: 'apagado' })).message, 'Enlace no válido.');
+  const resolved = await handlers.resolve({ token: TOKEN });
+  assert.strictEqual(resolved.ok, true);
+  assert.strictEqual(resolved.empresa, 'MECAMIN');
+  assert.strictEqual(resolved.horaCorte, '20:00');
+
+  // RUT mal escrito, de otra empresa o dado de baja: no entra.
+  assert.strictEqual((await handlers.lookup({ token: TOKEN, rut: '76.123.456-1' })).ok, false);
+  assert.strictEqual((await handlers.lookup({ token: TOKEN, rut: '15.017.986-6' })).notListed, true);
+  assert.strictEqual((await handlers.lookup({ token: TOKEN, rut: '10826888-3' })).notListed, true);
+
+  // RUT de la lista: primer nombre y días.
+  const view = await handlers.lookup({ token: TOKEN, rut: RUT });
+  assert.strictEqual(view.ok, true);
+  assert.strictEqual(view.nombre, 'JUAN');
+  assert.strictEqual(view.dias[0].fecha, '2026-12-02');
+  assert.deepStrictEqual(view.dias[0].comidas.map((m) => m.comida), ['Almuerzo', 'Cena']); // Desayuno no se ofrece
+  assert.strictEqual(view.dias[0].comidas[0].menuNormal, 'Pollo');
+  assert.strictEqual(view.dias[0].comidas[1].menuHipo, 'Ensalada de atún');
+  assert.strictEqual(view.dias[0].comidas[0].opciones.includes('Hipocalórico'), false); // sin tarifa de almuerzo hipo
+  assert.strictEqual(view.dias[0].comidas[1].opciones.includes('Hipocalórico'), true);
+  assert.strictEqual(view.dias[0].comidas[1].actual, null);
+
+  // Guardar: valida contra lo que realmente se ofrece.
+  let saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [
+    { fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' },
+    { fecha: '2026-12-02', comida: 'Almuerzo', opcion: 'Hipocalórico' }, // no hay almuerzo hipo → rechazada
+    { fecha: '2026-12-03', comida: 'Almuerzo', opcion: 'No come' },
+    { fecha: '2026-12-02', comida: 'Desayuno', opcion: 'Normal' },       // no ofrecida
+    { fecha: '2027-03-01', comida: 'Cena', opcion: 'Normal' },           // fuera de los 14 días
+    { fecha: '2026-12-04', comida: 'Cena', opcion: 'Raro' }               // opción inventada
+  ] });
+  assert.strictEqual(saved.ok, true);
+  assert.strictEqual(saved.guardadas, 2);
+  assert.strictEqual(saved.rechazadas, 4);
+  assert.strictEqual(db.choices.length, 2);
+  const cena = db.choices.find((c) => c.fields.Comida === 'Cena');
+  assert.strictEqual(cena.fields.Opcion, 'Hipocalórico');
+  assert.strictEqual(cena.fields.Dia, 20261202);
+  assert.strictEqual(cena.fields.Rut, RUT_OK);
+  assert.strictEqual(cena.fields.ContratoId, 7);
+  assert.strictEqual(Object.keys(cena.fields).some((k) => /nombre|salud|obs/i.test(k)), false); // nada de nombres ni texto libre
+
+  // Cambiar y reenviar lo mismo: actualiza, no duplica; igual no vuelve a escribir.
+  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Normal' }] });
+  assert.strictEqual(saved.guardadas, 1);
+  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Normal' }] });
+  assert.strictEqual(saved.guardadas, 0);
+  assert.strictEqual(db.choices.length, 2);
+
+  // Lo ya elegido vuelve a mostrarse.
+  const again = await handlers.lookup({ token: TOKEN, rut: RUT });
+  assert.strictEqual(again.dias[0].comidas[1].actual, 'Normal');
+  assert.strictEqual(again.dias[1].comidas[0].actual, 'No come');
+
+  // Pasada la hora de corte, el 2-dic ya no se cambia (pero el 3-dic sí).
+  clock = at('2026-12-01T23:30:00Z'); // 20:30 en Chile
+  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [
+    { fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' },
+    { fecha: '2026-12-03', comida: 'Cena', opcion: 'Hipocalórico' }
+  ] });
+  assert.strictEqual(saved.guardadas, 1);
+  assert.strictEqual(saved.rechazadas, 1);
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Normal');
+
+  // Doble toque simultáneo: la segunda creación choca con la clave única y se resuelve como actualización.
+  let calls = 0;
+  const racing = createHandlers({
+    repo: Object.assign({}, repo, {
+      listChoicesOf: async (rut, c) => { calls += 1; return calls === 1 ? [] : db.choices.filter((x) => x.fields.Rut === rut && x.fields.ContratoId === Number(c)); }
+    }),
+    now: () => clock
+  });
+  const before = db.choices.length;
+  const race = await racing.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-03', comida: 'Cena', opcion: 'No come' }] });
+  assert.strictEqual(race.ok, true);
+  assert.strictEqual(db.choices.length, before);
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-03' && c.fields.Comida === 'Cena').fields.Opcion, 'No come');
+
+  // Intentos fallidos: tras 20, el enlace se frena (aunque luego llegue un RUT bueno).
+  const limited = createHandlers({ repo, now: () => at('2026-12-01T13:00:00Z') });
+  for (let i = 0; i < 20; i += 1) await limited.lookup({ token: TOKEN, rut: '11.111.111-1' });
+  const blocked = await limited.lookup({ token: TOKEN, rut: RUT });
+  assert.strictEqual(blocked.ok, false);
+  assert.ok(/Demasiados/.test(blocked.message));
+
+  // Canal desactivado después: ya no entra nadie.
+  db.channels[0].fields.Estado = 'Inactivo';
+  assert.strictEqual((await handlers.lookup({ token: TOKEN, rut: RUT })).ok, false);
+
+  console.log('menu: todo OK');
+})().catch((error) => { console.error(error); process.exit(1); });

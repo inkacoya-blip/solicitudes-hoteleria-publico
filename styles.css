@@ -294,3 +294,14 @@ input[type="file"] { width: 100%; padding: 9px 10px; border: 1px dashed var(--ac
 .hk-sheet-card { background: #fff; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 0 16px 24px; }
 .hk-sheet-card > *:not(.hk-top) { margin-top: 12px; }
 .hk-sheet-card .hk-top { padding: 12px 0 0; position: sticky; top: 0; background: #fff; }
+
+/* Menú por trabajador (menu.html) */
+.menu-day { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+.menu-day h2 { font-size: 1rem; margin: 0 0 6px; color: var(--accent-dark); }
+.menu-meal label { margin: 10px 0 4px; }
+.menu-meal select { font-weight: 600; }
+.menu-meal select.menu-changed { border-color: var(--accent); background: #eef4f7; }
+.menu-text { margin: 4px 0 0; font-size: 0.82rem; color: var(--muted); line-height: 1.35; }
+.menu-note { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); line-height: 1.4; }
+.menu-privacy { margin: 18px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+.menu-sticky { position: sticky; bottom: 0; background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); padding: 12px 0 6px; }
