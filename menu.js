@@ -60,7 +60,7 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  var PRIVACY = 'Usamos tu RUT y lo que eliges solo para saber cuántas comidas preparar cada día. Tu elección no se muestra a tu empleador (solo se suman cantidades por empresa), no se usa para otra cosa y se borra a los 30 días. Si prefieres no usar esta página, avisa a tu supervisor: igual tendrás tu comida.';
+  var PRIVACY = 'Usamos tu RUT y lo que eliges solo para saber cuántas comidas preparar. Se borra a los 30 días. Si prefieres no usar esta página, avisa a tu supervisor: igual tendrás tu comida.';
 
   function renderInvalid() {
     app.innerHTML = '';
@@ -77,7 +77,6 @@
     app.appendChild(header(info.empresa));
     var body = el('div', { class: 'form-body' });
     body.appendChild(el('p', { class: 'subtitle', text: 'Escribe tu RUT para elegir qué comes cada día. Puedes cambiarlo hasta las ' + info.horaCorte + ' del día anterior.' }));
-    if (info.general) body.appendChild(el('p', { class: 'menu-note', text: 'Tip: en tu celular puedes agregar esta página a la pantalla de inicio y abrirla como una app.' }));
     var form = el('form', {});
     form.appendChild(el('label', { text: 'Tu RUT', for: 'rut' }));
     var rut = el('input', { type: 'text', id: 'rut', name: 'rut', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: '14', placeholder: '12345678-9', required: 'required' });
