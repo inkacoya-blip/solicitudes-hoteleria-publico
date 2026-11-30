@@ -33,6 +33,11 @@ async function findDiner(rut, contratoId) {
   return items.find((item) => Number(item.fields.ContratoId) === num(contratoId) && item.fields.Activo !== false);
 }
 
+/** Todas las filas de la lista de comensales con ese RUT (una por empresa/contrato donde figure). */
+async function findDiners(rut) {
+  return getListItems(LISTS.diners, `filter=fields/Rut eq '${safeText(rut)}'&top=20`);
+}
+
 /** Tarifas ACTIVAS del contrato con su fecha de inicio (para saber qué comidas se ofrecen cada día). */
 async function listActiveRates(contratoId) {
   const items = await getListItems(LISTS.rates, `filter=fields/ContratoId eq ${num(contratoId)}&top=500`);
@@ -67,6 +72,7 @@ function updateChoice(id, fields) {
 module.exports = {
   findChannelByTokenHash,
   findDiner,
+  findDiners,
   listActiveRates,
   listMenusBetween,
   listChoicesOf,

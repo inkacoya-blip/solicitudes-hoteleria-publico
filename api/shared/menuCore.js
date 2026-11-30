@@ -1,6 +1,6 @@
 /**
  * Menú por trabajador — reglas puras (sin SharePoint). Se prueban en pruebas/_menu.test.js.
- * Cada trabajador elige, día por día, su almuerzo y/o cena: Normal, Hipocalórico o No come.
+ * Cada trabajador elige, día por día, su almuerzo y/o cena: Normal o Hipocalórico (el hipocalórico solo si el contrato lo tiene).
  * Quien no elige = Normal (no se guarda nada).
  */
 const { chileWallClock } = require('./time');
@@ -9,7 +9,7 @@ const { operatesOnWeekday } = require('./serviceCatalog');
 const MAX_DIAS_ADELANTE = 14;
 const HORA_CORTE_DEFECTO = '20:00';
 const COMIDAS = ['Almuerzo', 'Cena'];
-const OPCIONES = ['Normal', 'Hipocalórico', 'No come'];
+const OPCIONES = ['Normal', 'Hipocalórico'];
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Mismo criterio que normalizeRut del ERP (utils.ts): solo dígitos y K, en mayúscula. */
@@ -84,7 +84,7 @@ function mealsOffered(activeTypes) {
     const normal = activeTypes.includes(comida);
     const hipo = activeTypes.includes(`${comida} hipocalórico`) || activeTypes.includes(`${comida} hipocalórica`);
     if (!normal && !hipo) return;
-    meals.push({ comida, opciones: hipo ? ['Normal', 'Hipocalórico', 'No come'] : ['Normal', 'No come'] });
+    meals.push({ comida, opciones: hipo ? ['Normal', 'Hipocalórico'] : ['Normal'] });
   });
   return meals;
 }

@@ -13,6 +13,12 @@
     var match = /^#\/m\/(.+)$/.exec(window.location.hash);
     var token = match ? decodeURIComponent(match[1]) : null;
     if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
+    // El QR es el mismo para todos y se pega en el casino: se recuerda en el teléfono para poder abrir la página
+    // como una app desde la pantalla de inicio sin volver a escanear.
+    try {
+      if (token) window.localStorage.setItem('menuToken', token);
+      else token = window.localStorage.getItem('menuToken');
+    } catch (e) { /* sin almacenamiento: solo funciona escaneando */ }
     return token;
   }
 
@@ -71,6 +77,7 @@
     app.appendChild(header(info.empresa));
     var body = el('div', { class: 'form-body' });
     body.appendChild(el('p', { class: 'subtitle', text: 'Escribe tu RUT para elegir qué comes cada día. Puedes cambiarlo hasta las ' + info.horaCorte + ' del día anterior.' }));
+    if (info.general) body.appendChild(el('p', { class: 'menu-note', text: 'Tip: en tu celular puedes agregar esta página a la pantalla de inicio y abrirla como una app.' }));
     var form = el('form', {});
     form.appendChild(el('label', { text: 'Tu RUT', for: 'rut' }));
     var rut = el('input', { type: 'text', id: 'rut', name: 'rut', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: '14', placeholder: '12345678-9', required: 'required' });
@@ -86,6 +93,7 @@
       say(box, '', 'error');
       post('lookup', { token: token, rut: rut.value.trim() })
         .then(function (data) {
+          if (data.ok && data.escoger) { renderPickCompany(token, info, rut.value.trim(), data); return; }
           if (data.ok) { renderChoices(token, info, rut.value.trim(), data); return; }
           say(box, data.message || 'No fue posible continuar.', 'error');
           submit.disabled = false;
@@ -102,10 +110,38 @@
     app.appendChild(body);
   }
 
+  // ---------- Paso 1b: misma persona en más de una empresa ----------
+  function renderPickCompany(token, info, rutText, data) {
+    app.innerHTML = '';
+    app.appendChild(header(''));
+    var body = el('div', { class: 'form-body' });
+    body.appendChild(el('h1', { text: 'Hola, ' + (data.nombre ? data.nombre.charAt(0) + data.nombre.slice(1).toLowerCase() : '') }));
+    body.appendChild(el('p', { class: 'subtitle', text: 'Apareces en más de una empresa. ¿Para cuál vas a elegir tu menú?' }));
+    var box = el('div', { class: 'message', hidden: 'hidden' });
+    body.appendChild(box);
+    data.escoger.forEach(function (option) {
+      var button = el('button', { type: 'button', text: option.etiqueta || 'Empresa' });
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        post('lookup', { token: token, rut: rutText, contratoId: option.contratoId })
+          .then(function (fresh) {
+            if (fresh.ok && fresh.dias) renderChoices(token, info, rutText, fresh);
+            else { say(box, fresh.message || 'No fue posible continuar.', 'error'); button.disabled = false; }
+          })
+          .catch(function () { say(box, ISSUE_MESSAGE, 'error'); button.disabled = false; });
+      });
+      body.appendChild(button);
+    });
+    var other = el('button', { type: 'button', class: 'secondary-button', text: 'No soy yo / cambiar RUT' });
+    other.addEventListener('click', function () { renderRut(token, info); });
+    body.appendChild(other);
+    app.appendChild(body);
+  }
+
   // ---------- Paso 2: elegir ----------
   function renderChoices(token, info, rutText, data, doneMessage) {
     app.innerHTML = '';
-    app.appendChild(header(info.empresa));
+    app.appendChild(header(data.empresa || info.empresa));
     var body = el('div', { class: 'form-body' });
     body.appendChild(el('h1', { text: 'Hola, ' + (data.nombre ? data.nombre.charAt(0) + data.nombre.slice(1).toLowerCase() : '') }));
     body.appendChild(el('p', { class: 'menu-note', text: 'Elige para cada día. Si no eliges, se te prepara el menú Normal. Puedes cambiar hasta las ' + data.horaCorte + ' del día anterior.' }));
@@ -127,6 +163,7 @@
         var select = el('select', { id: id });
         meal.opciones.forEach(function (option) { select.appendChild(el('option', { value: option, text: option })); });
         var initial = meal.actual || 'Normal';
+        if (meal.opciones.length === 1) select.setAttribute('disabled', 'disabled');
         select.value = initial;
         select.setAttribute('data-initial', initial);
         select.setAttribute('data-had', meal.actual ? '1' : '');
@@ -159,7 +196,7 @@
       if (changes.length === 0) { say(message, 'No cambiaste nada. Si no eliges, se te prepara el menú Normal.', 'success'); window.scrollTo(0, 0); return; }
       save.disabled = true;
       save.textContent = 'Guardando…';
-      post('save', { token: token, rut: rutText, elecciones: changes })
+      post('save', { token: token, rut: rutText, contratoId: data.contratoId, elecciones: changes })
         .then(function (result) {
           if (!result.ok) {
             say(message, result.message || 'No fue posible guardar.', 'error');
@@ -169,7 +206,7 @@
             return null;
           }
           // Se vuelve a leer: lo que se ve es lo que quedó guardado.
-          return post('lookup', { token: token, rut: rutText }).then(function (fresh) {
+          return post('lookup', { token: token, rut: rutText, contratoId: data.contratoId }).then(function (fresh) {
             if (fresh.ok) renderChoices(token, info, rutText, fresh, '¡Listo! Guardamos tus elecciones.' + (result.message ? ' ' + result.message : ''));
             else { say(message, 'Guardado. ' + (fresh.message || ''), 'success'); save.disabled = false; save.textContent = 'Guardar mis elecciones'; }
             window.scrollTo(0, 0);

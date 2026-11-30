@@ -18,7 +18,8 @@ module.exports = async function (context, req) {
       return;
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    sendJson(context, 200, await handlers[method](body));
+    const forwarded = String((req.headers && (req.headers['x-forwarded-for'] || req.headers['x-azure-clientip'])) || '').split(',')[0].trim().replace(/:[0-9]+$/, '');
+    sendJson(context, 200, await handlers[method](body, { ip: forwarded }));
   } catch (error) {
     context.log.error('Error inesperado en /api/menu', error);
     sendJson(context, 200, GENERIC_ERROR);

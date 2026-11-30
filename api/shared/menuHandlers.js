@@ -3,20 +3,23 @@
  * Se arma con `createHandlers(deps)` para probarla completa con un SharePoint simulado.
  *
  * Reglas que NO se negocian en el servidor (el celular solo las muestra):
- *  - El enlace (token) identifica a la empresa; el trabajador se identifica con su RUT, que debe estar
- *    en la lista de comensales de ESA empresa. No es una página abierta a cualquiera.
+ *  - Hay dos tipos de enlace: el GENERAL (un solo QR para todas las empresas, sin contrato) y el de un contrato.
+ *    En ambos el trabajador se identifica con su RUT, que debe estar en la lista de comensales. Con el enlace general
+ *    el RUT decide la empresa; si la misma persona figura en más de un contrato, elige cuál. No es una página abierta
+ *    a cualquiera.
  *  - El celular nunca decide contrato ni qué comidas hay: todo se recalcula aquí (tarifas activas,
- *    días de servicio, hora de corte).
+ *    días de servicio, hora de corte). El contrato que manda el celular solo vale si está entre los de ese RUT.
  *  - Pasada la hora de corte, el día ya no se puede cambiar.
- *  - Se guarda solo RUT + fecha + comida + opción: nada de salud en texto libre.
- *  - Intentos fallidos de RUT limitados por enlace (mejor esfuerzo, en memoria de la instancia).
+ *  - Se guarda solo RUT + fecha + comida + opción (Normal o Hipocalórico): nada de salud en texto libre.
+ *  - Intentos fallidos de RUT limitados (mejor esfuerzo, en memoria de la instancia): por enlace en los de contrato,
+ *    por enlace y dispositivo (IP) en el general, para que un curioso no bloquee a todos.
  */
 const { hashToken } = require('./hash');
 const core = require('./menuCore');
 
 const GENERIC_INVALID = { ok: false, message: 'Enlace no válido.' };
 const GENERIC_ERROR = { ok: false, message: 'No fue posible completar la acción. Inténtalo de nuevo.' };
-const NOT_LISTED = { ok: false, notListed: true, message: 'No encontramos ese RUT en la lista de tu empresa. Revisa que esté bien escrito o avisa a tu supervisor.' };
+const NOT_LISTED = { ok: false, notListed: true, message: 'No encontramos ese RUT en la lista. Revisa que esté bien escrito o avisa a tu supervisor.' };
 const TOO_MANY = { ok: false, message: 'Demasiados intentos. Espera unos minutos y vuelve a probar.' };
 const MAX_FAILS = 20;
 const FAIL_WINDOW_MS = 10 * 60 * 1000;
@@ -47,29 +50,61 @@ function createHandlers(deps) {
     if (!channel) return null;
     const f = channel.fields;
     const expired = Boolean(f.FechaExpiracion) && new Date(f.FechaExpiracion).getTime() < nowFn().getTime();
-    if (f.Estado !== 'Activo' || expired || !Number(f.ContratoId)) return null;
+    if (f.Estado !== 'Activo' || expired) return null;
     return channel;
   }
 
-  async function dinerFor(channel, body, nowMs) {
-    const key = String(channel.id);
+  const isGeneral = (channel) => !Number(channel.fields.ContratoId);
+
+  /** Etiqueta para que la persona reconozca su empresa (solo se muestra a quien ya puso su RUT). */
+  async function labelOf(diner) {
+    const f = diner.fields;
+    const [name, contract] = await Promise.all([
+      repo.getClientName(Number(f.ClienteId)).catch(() => ''),
+      repo.getContract(Number(f.ContratoId)).catch(() => undefined)
+    ]);
+    const apodo = contract && contract.fields && contract.fields.ApodoServicio ? ` · ${contract.fields.ApodoServicio}` : '';
+    return `${name || f.Empresa || ''}${apodo}`.trim();
+  }
+
+  /**
+   * RUT → la persona (y su contrato). Con enlace de contrato, solo ese contrato. Con el general, cualquiera;
+   * si hay varios contratos y no vino `contratoId`, devuelve la lista para que elija.
+   */
+  async function dinerFor(channel, body, nowMs, meta) {
+    const key = isGeneral(channel) ? `${channel.id}|${(meta && meta.ip) || '?'}` : String(channel.id);
     if (tooMany(key, nowMs)) return { error: TOO_MANY };
     const rut = core.normalizeRut(body && body.rut);
     if (!core.validateRut(rut)) {
       registerFail(key, nowMs);
       return { error: { ok: false, message: 'El RUT no es válido. Escríbelo completo, con su dígito verificador.' } };
     }
-    const diner = await repo.findDiner(rut, channel.fields.ContratoId);
-    if (!diner) {
+    let candidates = await repo.findDiners(rut);
+    candidates = candidates.filter((d) => Number(d.fields.ContratoId) > 0 && d.fields.Activo !== false);
+    if (!isGeneral(channel)) candidates = candidates.filter((d) => Number(d.fields.ContratoId) === Number(channel.fields.ContratoId));
+    if (candidates.length === 0) {
       registerFail(key, nowMs);
       return { error: NOT_LISTED };
+    }
+    const wanted = Number(body && body.contratoId);
+    let diner;
+    if (wanted) diner = candidates.find((d) => Number(d.fields.ContratoId) === wanted);
+    else if (candidates.length === 1) diner = candidates[0];
+    if (!diner && wanted) {
+      registerFail(key, nowMs);
+      return { error: NOT_LISTED };
+    }
+    if (!diner) {
+      const opciones = [];
+      for (const d of candidates) opciones.push({ contratoId: Number(d.fields.ContratoId), etiqueta: await labelOf(d) });
+      return { rut, choose: opciones, first: candidates[0] };
     }
     return { rut, diner };
   }
 
   /** Días editables con lo que se ofrece cada día, lo que el trabajador ya eligió y el menú de la minuta si existe. */
-  async function buildDays(channel, rut, now) {
-    const contratoId = Number(channel.fields.ContratoId);
+  async function buildDays(channel, diner, rut, now) {
+    const contratoId = Number(diner.fields.ContratoId);
     const contract = await repo.getContract(contratoId);
     const days = core.editableDays(now, channel.fields.HoraCorte, contract && contract.fields.DiasServicio);
     if (days.length === 0) return { days: [], choiceByClave: {}, contratoId };
@@ -104,39 +139,50 @@ function createHandlers(deps) {
   }
 
   return {
-    /** Token → nombre de la empresa y hora de corte. Nada más: no revela nombres ni listas. */
+    /** Token → nombre de la empresa (vacío en el enlace general) y hora de corte. Nada más: no revela nombres ni listas. */
     async resolve(body) {
       const channel = await channelFor(body);
       if (!channel) return GENERIC_INVALID;
-      const empresa = await repo.getClientName(Number(channel.fields.ClienteId));
+      const general = isGeneral(channel);
+      const empresa = general ? '' : await repo.getClientName(Number(channel.fields.ClienteId));
       return {
         ok: true,
+        general,
         empresa: empresa || '',
         horaCorte: core.horaCorteOf(channel.fields.HoraCorte),
         maxDias: core.MAX_DIAS_ADELANTE
       };
     },
 
-    /** Token + RUT → primer nombre y los días que puede elegir. */
-    async lookup(body) {
+    /** Token + RUT (+ contrato si eligió) → primer nombre, su empresa y los días que puede elegir. */
+    async lookup(body, meta) {
       const channel = await channelFor(body);
       if (!channel) return GENERIC_INVALID;
       const now = nowFn();
-      const found = await dinerFor(channel, body, now.getTime());
+      const found = await dinerFor(channel, body, now.getTime(), meta);
       if (found.error) return found.error;
-      const built = await buildDays(channel, found.rut, now);
-      const nombre = String(found.diner.fields.Nombres || '').trim().split(/\s+/)[0] || '';
-      return { ok: true, nombre, dias: built.days || [], horaCorte: core.horaCorteOf(channel.fields.HoraCorte) };
+      const nombreDe = (d) => String(d.fields.Nombres || '').trim().split(/\s+/)[0] || '';
+      if (found.choose) return { ok: true, escoger: found.choose, nombre: nombreDe(found.first), horaCorte: core.horaCorteOf(channel.fields.HoraCorte) };
+      const built = await buildDays(channel, found.diner, found.rut, now);
+      return {
+        ok: true,
+        nombre: nombreDe(found.diner),
+        empresa: await labelOf(found.diner),
+        contratoId: built.contratoId,
+        dias: built.days || [],
+        horaCorte: core.horaCorteOf(channel.fields.HoraCorte)
+      };
     },
 
     /** Token + RUT + elecciones → guarda solo lo que cambió y que todavía se puede cambiar. */
-    async save(body) {
+    async save(body, meta) {
       const channel = await channelFor(body);
       if (!channel) return GENERIC_INVALID;
       const now = nowFn();
-      const found = await dinerFor(channel, body, now.getTime());
+      const found = await dinerFor(channel, body, now.getTime(), meta);
       if (found.error) return found.error;
-      const built = await buildDays(channel, found.rut, now);
+      if (found.choose) return { ok: false, message: 'Elige primero tu empresa.' };
+      const built = await buildDays(channel, found.diner, found.rut, now);
       const allowed = {};
       (built.days || []).forEach((day) => day.comidas.forEach((meal) => { allowed[`${day.fecha}|${meal.comida}`] = meal.opciones; }));
       const { validas, rechazadas } = core.validateChoices(body.elecciones, allowed);
@@ -157,7 +203,7 @@ function createHandlers(deps) {
               Rut: found.rut,
               Dia: core.diaNumber(choice.fecha),
               Fecha: choice.fecha,
-              ClienteId: Number(channel.fields.ClienteId) || undefined,
+              ClienteId: Number(found.diner.fields.ClienteId) || undefined,
               ContratoId: built.contratoId,
               Comida: choice.comida,
               ...fields
