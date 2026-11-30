@@ -20,6 +20,7 @@
   var token = null;
   var autoMeal = 'Almuerzo';
   var menus = {};
+  var horarios = null;
   var manualMeal = null;
   var manualUntil = 0;
   var busy = false;
@@ -43,10 +44,14 @@
       .then(function (response) { return response.json(); });
   }
 
-  function currentMeal() {
+  function manualMealNow() {
     if (manualMeal && Date.now() < manualUntil) return manualMeal;
     manualMeal = null;
-    return autoMeal;
+    return '';
+  }
+
+  function currentMeal() {
+    return manualMealNow() || autoMeal;
   }
 
   function focusScan() { try { els.scan.focus(); } catch (e) { /* nada */ } }
@@ -85,9 +90,9 @@
       var node = document.createElement('button');
       node.type = 'button';
       node.textContent = meal;
-      if (meal === now) node.className = 'on';
+      if (meal === manualMealNow()) node.className = 'on';
       node.addEventListener('click', function () {
-        manualMeal = meal === autoMeal ? null : meal;
+        manualMeal = meal === manualMeal ? null : meal;
         manualUntil = Date.now() + MANUAL_MS;
         renderMeals();
         focusScan();
@@ -140,6 +145,9 @@
     show('err', [p('big', message)], ERROR_MS);
   }
 
+  var hint = document.getElementById('meals-hint');
+  if (hint) hint.textContent = 'La comida se elige sola según el horario de la empresa. Toca una solo para forzarla (5 minutos).';
+
   /** Imprime el voucher con el formato de siempre: nombre, empresa, RUT, tipo, comida y fecha/hora. */
   function printVoucher(v) {
     els.voucher.innerHTML = '';
@@ -153,7 +161,7 @@
     row('v-row', 'Empresa: ' + v.empresa);
     row('v-row', 'RUT: ' + v.rut);
     row('v-row', 'Tipo: ' + v.comida);
-    row('v-comida', 'Comida: ' + (v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : 'Normal'));
+    row('v-comida', 'Comida: ' + (v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : v.opcion === 'Reforzado' ? 'REFORZADO' : 'Normal'));
     row('v-row', 'Fecha/Hora: ' + v.fechaHora);
     row('v-cut', '');
     window.print();
@@ -162,7 +170,7 @@
   function showVoucherDone(v, base) {
     var tag = document.createElement('span');
     tag.className = 'tag' + (v.opcion === 'Hipocalórico' ? ' hipo' : '');
-    tag.textContent = v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : 'Normal';
+    tag.textContent = v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : v.opcion === 'Reforzado' ? 'REFORZADO' : 'Normal';
     var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tag, p('line', 'Retira tu voucher')];
     show('ok', nodes, DONE_MS);
   }
@@ -190,7 +198,10 @@
   function send(extra) {
     if (busy) return;
     busy = true;
-    var body = { token: token, codigo: extra.codigo, comida: extra.comida || currentMeal() };
+    // La comida la decide el servidor según la hora y el horario de la empresa; solo se manda si el supervisor tocó una.
+    var body = { token: token, codigo: extra.codigo };
+    var forced = extra.comida || manualMealNow();
+    if (forced) body.comida = forced;
     if (extra.contratoId) body.contratoId = extra.contratoId;
     show('idle', [p('big', 'Un momento…')], 0);
     post('vale', body).then(function (v) {
@@ -228,7 +239,7 @@
   function refreshMeal() {
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
-      if (info.ok) { autoMeal = info.comida; menus = info.menus || {}; renderMeals(); }
+      if (info.ok) { autoMeal = info.comida || autoMeal; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
       else if (info.invalido) showError('Este tótem no está autorizado. Abre el enlace que entrega el administrador.');
     }).catch(function () { /* se reintenta en un minuto */ });
   }

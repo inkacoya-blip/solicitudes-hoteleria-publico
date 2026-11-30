@@ -12,7 +12,8 @@ const LISTS = {
   choices: 'ICH_MENU_ELECCIONES',
   rates: 'ICH_CONTRATOS_TARIFAS',
   menus: 'ICH_MINUTAS_DIARIAS',
-  vouchers: 'ICH_MENU_VALES'
+  vouchers: 'ICH_MENU_VALES',
+  totemSchedules: 'ICH_TOTEM_HORARIOS'
 };
 
 const num = (value) => {
@@ -67,6 +68,11 @@ function listRequestsSince(contratoId, desdeIso) {
   return listRecentServiceRequests(num(contratoId), desdeIso);
 }
 
+/** Horarios del tótem (general y por empresa). Pocas filas: se leen todas. */
+async function listTotemSchedules() {
+  return getListItems(LISTS.totemSchedules, 'top=200');
+}
+
 /** El vale que ya se imprimió para ese RUT, día y comida (Clave = rut|fecha|comida, única). */
 async function findVoucher(clave) {
   const items = await getListItems(LISTS.vouchers, `filter=fields/Clave eq '${safeText(clave)}'&top=1`);
@@ -95,6 +101,7 @@ module.exports = {
   listRequestsSince,
   createChoice,
   updateChoice,
+  listTotemSchedules,
   findVoucher,
   createVoucher,
   getContract,

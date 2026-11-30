@@ -21,11 +21,29 @@ assert.strictEqual(core.formatRut('10000013K'), '10.000.013-K');
 assert.strictEqual(core.formatRut('150515369'), '15.051.536-9');
 
 // Comida del momento (hora de Chile).
-assert.strictEqual(core.totemMealAt('05:00'), 'Desayuno');
-assert.strictEqual(core.totemMealAt('11:29'), 'Desayuno');
-assert.strictEqual(core.totemMealAt('11:30'), 'Almuerzo');
-assert.strictEqual(core.totemMealAt('15:59'), 'Almuerzo');
-assert.strictEqual(core.totemMealAt('16:00'), 'Cena');
+const general = core.totemWindows([], 0);
+assert.strictEqual(core.totemMealIn('05:00', general), 'Desayuno');
+assert.strictEqual(core.totemMealIn('11:29', general), 'Desayuno');
+assert.strictEqual(core.totemMealIn('11:30', general), 'Almuerzo');
+assert.strictEqual(core.totemMealIn('15:59', general), 'Almuerzo');
+assert.strictEqual(core.totemMealIn('16:00', general), 'Cena');
+assert.strictEqual(core.totemMealIn('23:59', general), 'Cena');
+assert.strictEqual(core.totemMealIn('03:00', general), '');   // madrugada: fuera de horario
+// Horario general editado y horario propio de una empresa (cada comida por separado; filas mal escritas se ignoran).
+const rows = [
+  { fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '24:00' } },
+  { fields: { ContratoId: 7, Comida: 'Almuerzo', Desde: '12:00', Hasta: '15:00' } },
+  { fields: { ContratoId: 7, Comida: 'Desayuno', Desde: '9:00', Hasta: '10:00' } },  // formato malo → se ignora
+  { fields: { ContratoId: 8, Comida: 'Cena', Desde: '20:00', Hasta: '19:00' } }      // al revés → se ignora
+];
+assert.strictEqual(core.totemWindows(rows, 0).Cena.desde, '18:00');
+assert.strictEqual(core.totemWindows(rows, 7).Almuerzo.desde, '12:00');
+assert.strictEqual(core.totemWindows(rows, 7).Desayuno.desde, '05:00');
+assert.strictEqual(core.totemWindows(rows, 7).Cena.desde, '18:00');             // hereda el general
+assert.strictEqual(core.totemWindows(rows, 8).Cena.desde, '18:00');
+assert.strictEqual(core.totemMealIn('11:45', core.totemWindows(rows, 7)), '');          // hueco entre el desayuno (hasta 11:30) y el almuerzo propio (desde 12:00)
+assert.strictEqual(core.totemMealIn('12:00', core.totemWindows(rows, 7)), 'Almuerzo');
+assert.strictEqual(core.totemWindowsText(core.totemWindows([], 0)), 'Desayuno 05:00–11:30 · Almuerzo 11:30–16:00 · Cena 16:00–24:00');
 assert.strictEqual(core.chileStamp(new Date('2026-12-01T13:05:09Z')), '2026-12-01 10:05:09');
 
 // ---------- Handlers con SharePoint simulado ----------
@@ -44,15 +62,17 @@ const db = {
     { id: '12', fields: { Rut: '111111111', Nombres: 'ANA', Apellidos: 'DIAZ', Empresa: 'TRIOVIAL', ClienteId: 9, ContratoId: 9, Activo: true } },
     { id: '13', fields: { Rut: '761234560', Nombres: 'BAJA', Apellidos: 'X', ContratoId: 7, Activo: false } }
   ],
-  rates: { 7: [{ tipo: 'Desayuno', desde: '' }, { tipo: 'Almuerzo', desde: '' }, { tipo: 'Almuerzo hipocalórica', desde: '' }, { tipo: 'Cena', desde: '' }], 8: [{ tipo: 'Almuerzo', desde: '' }], 9: [{ tipo: 'Almuerzo', desde: '' }] },
+  rates: { 7: [{ tipo: 'Desayuno', desde: '' }, { tipo: 'Almuerzo', desde: '' }, { tipo: 'Almuerzo hipocalórica', desde: '' }, { tipo: 'Cena', desde: '' }], 8: [{ tipo: 'Almuerzo', desde: '' }], 9: [{ tipo: 'Almuerzo', desde: '' }, { tipo: 'Desayuno reforzado', desde: '' }] },
   choices: [],
-  vouchers: []
+  vouchers: [],
+  schedules: []
 };
 const repo = {
   findChannelByTokenHash: async (hash) => db.channels.find((c) => c.fields.TokenHash === hash),
   findDiners: async (rut) => db.diners.filter((d) => d.fields.Rut === rut),
   listActiveRates: async (contratoId) => db.rates[contratoId] || [],
   listChoicesOf: async (rut, contratoId) => db.choices.filter((c) => c.fields.Rut === rut && c.fields.ContratoId === Number(contratoId)),
+  listTotemSchedules: async () => db.schedules,
   listMenusBetween: async () => [{ id: '900', fields: { Estado: 'Vigente', Fecha: '2026-12-01T00:00:00Z', AlmuerzoProteico: 'Pollo', CenaProteico: 'Pescado', CenaHipocalorica: 'Ensalada de atún' } }],
   findVoucher: async (clave) => db.vouchers.find((v) => v.fields.Clave === clave),
   createVoucher: async (fields) => {
@@ -134,6 +154,33 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(v.comida, 'Desayuno');
   assert.strictEqual(v.opcion, 'Normal');
   assert.strictEqual(v.puedeHipo, false);
+
+  // Horario propio de la empresa (contrato 7): almuerzo de 12:00 a 15:00. A las 11:45 no hay comida → no imprime.
+  db.schedules.push({ id: '1', fields: { ContratoId: 7, Comida: 'Almuerzo', Desde: '12:00', Hasta: '15:00' } });
+  clock = new Date('2026-12-01T14:45:00Z'); // 11:45 Chile
+  db.vouchers.length = 0;
+  v = await totem.vale({ token: KEY, codigo: QR_2024 });
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.fueraHorario, true);
+  assert.ok(v.message.includes('Almuerzo 12:00–15:00'));
+  assert.strictEqual(db.vouchers.length, 0);
+  // El supervisor toca «Almuerzo» y se imprime igual.
+  v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Almuerzo' });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.comida, 'Almuerzo');
+  // Madrugada: fuera de todos los horarios.
+  clock = new Date('2026-12-01T06:00:00Z'); // 03:00 Chile
+  assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).fueraHorario, true);
+  db.schedules.length = 0;
+  db.vouchers.length = 0;
+
+  // Desayuno reforzado: el contrato 9 solo tiene tarifa de desayuno reforzado → sale «Reforzado».
+  clock = new Date('2026-12-01T12:16:35Z'); // 09:16 Chile
+  v = await totem.vale({ token: KEY, codigo: QR_NUEVO, contratoId: 9 });
+  assert.strictEqual(v.comida, 'Desayuno');
+  assert.strictEqual(v.opcion, 'Reforzado');
+  assert.strictEqual(db.vouchers[0].fields.Opcion, 'Reforzado');
+  db.vouchers.length = 0;
 
   // Quien figura en dos empresas elige cuál.
   clock = new Date('2026-12-01T16:00:00Z');

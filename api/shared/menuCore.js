@@ -133,12 +133,42 @@ function parseScannedRut(raw) {
   return '';
 }
 
-/** Tipo de comida del momento (hora de Chile «HH:MM») para el tótem: desayuno hasta las 11:30 (como el tótem actual: 5:00–11:30), almuerzo hasta las 16:00, después cena. */
+/**
+ * Horarios del tótem. La comida que se imprime sale de la hora de Chile y del horario de la empresa del trabajador:
+ * cada empresa puede tener el suyo (lista ICH_TOTEM_HORARIOS, que se edita en el ERP); sin horario propio se usa el general
+ * (contrato 0) y, si tampoco hay, estos. «24:00» como término = hasta el final del día.
+ */
 const TOTEM_COMIDAS = ['Desayuno', 'Almuerzo', 'Cena'];
-function totemMealAt(horaChile) {
-  if (horaChile < '11:30') return 'Desayuno';
-  if (horaChile < '16:00') return 'Almuerzo';
-  return 'Cena';
+const TOTEM_HORARIOS_DEFECTO = {
+  Desayuno: { desde: '05:00', hasta: '11:30' },
+  Almuerzo: { desde: '11:30', hasta: '16:00' },
+  Cena: { desde: '16:00', hasta: '24:00' }
+};
+const HORA_VENTANA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const validDesde = (value) => typeof value === 'string' && HORA_VENTANA.test(value);
+const validHasta = (value) => validDesde(value) || value === '24:00';
+
+/** Ventanas efectivas de una empresa: las propias, si no las generales, si no las de fábrica (cada comida por separado). */
+function totemWindows(schedules, contratoId) {
+  const windows = {};
+  TOTEM_COMIDAS.forEach((comida) => { windows[comida] = Object.assign({}, TOTEM_HORARIOS_DEFECTO[comida]); });
+  const apply = (id) => (Array.isArray(schedules) ? schedules : []).forEach((row) => {
+    const f = (row && row.fields) || row || {};
+    if (Number(f.ContratoId || 0) !== id || !TOTEM_COMIDAS.includes(f.Comida)) return;
+    if (validDesde(f.Desde) && validHasta(f.Hasta) && f.Desde < f.Hasta) windows[f.Comida] = { desde: f.Desde, hasta: f.Hasta };
+  });
+  apply(0);
+  if (Number(contratoId) > 0) apply(Number(contratoId));
+  return windows;
+}
+
+/** Comida que corresponde a esa hora («HH:MM», Chile) según las ventanas; '' si cae fuera de todas. */
+function totemMealIn(horaChile, windows) {
+  return TOTEM_COMIDAS.find((comida) => windows[comida] && windows[comida].desde <= horaChile && horaChile < windows[comida].hasta) || '';
+}
+
+function totemWindowsText(windows) {
+  return TOTEM_COMIDAS.map((comida) => `${comida} ${windows[comida].desde}–${windows[comida].hasta}`).join(' · ');
 }
 
 /** Fecha y hora de Chile legibles para el voucher: «AAAA-MM-DD HH:MM:SS». */
@@ -215,7 +245,10 @@ module.exports = {
   mealsOffered,
   claveEleccion,
   parseScannedRut,
-  totemMealAt,
+  totemWindows,
+  totemMealIn,
+  totemWindowsText,
+  TOTEM_HORARIOS_DEFECTO,
   TOTEM_COMIDAS,
   chileStamp,
   formatRut,
