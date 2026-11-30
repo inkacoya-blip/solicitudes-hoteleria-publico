@@ -6,6 +6,8 @@
 const { chileWallClock } = require('./time');
 const { operatesOnWeekday } = require('./serviceCatalog');
 
+/** Título de la fila de ICH_MENU_CANALES que es la llave del tótem (no sirve como QR de los trabajadores). */
+const TOTEM_TITLE = 'Tótem';
 const MAX_DIAS_ADELANTE = 14;
 const HORA_CORTE_DEFECTO = '20:00';
 const COMIDAS = ['Almuerzo', 'Cena'];
@@ -109,6 +111,51 @@ function mealsWithRequest(requests) {
   return out;
 }
 
+/**
+ * RUT que trae un código leído por la pistola del tótem. El QR del carnet es un enlace del Registro Civil
+ * (…docstatus?RUN=12345678-5&type=CEDULA&…); también se acepta un RUT suelto, escrito a mano o con puntos y guion.
+ * La pistola escribe como teclado y, según la distribución del teclado de la tablet, puede cambiar símbolos
+ * (= por ' o ¿, - por ' …), por eso se busca «RUN» seguido de cualquier separador. Devuelve el RUT normalizado o ''.
+ */
+function parseScannedRut(raw) {
+  const text = String(raw === undefined || raw === null ? '' : raw).trim().slice(0, 600);
+  if (!text) return '';
+  const run = /RUN[^0-9A-Za-z]{0,3}(\d{1,2}[.]?\d{3}[.]?\d{3})[^0-9A-Za-z]{0,3}([0-9kK])/i.exec(text);
+  if (run) {
+    const rut = normalizeRut(run[1] + run[2]);
+    return validateRut(rut) ? rut : '';
+  }
+  // Sin «RUN»: solo si todo el texto es un RUT (con o sin puntos y guion).
+  if (/^[0-9.]{7,12}[-–]?[0-9kK]$/.test(text)) {
+    const rut = normalizeRut(text);
+    return validateRut(rut) ? rut : '';
+  }
+  return '';
+}
+
+/** Tipo de comida del momento (hora de Chile «HH:MM») para el tótem: desayuno hasta las 11:30 (como el tótem actual: 5:00–11:30), almuerzo hasta las 16:00, después cena. */
+const TOTEM_COMIDAS = ['Desayuno', 'Almuerzo', 'Cena'];
+function totemMealAt(horaChile) {
+  if (horaChile < '11:30') return 'Desayuno';
+  if (horaChile < '16:00') return 'Almuerzo';
+  return 'Cena';
+}
+
+/** Fecha y hora de Chile legibles para el voucher: «AAAA-MM-DD HH:MM:SS». */
+function chileStamp(date) {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const p = Object.fromEntries(f.formatToParts(date).map((part) => [part.type, part.value]));
+  const hour = p.hour === '24' ? '00' : p.hour;
+  return `${p.year}-${p.month}-${p.day} ${hour}:${p.minute}:${p.second}`;
+}
+
+/** RUT con puntos y guion para el voucher. */
+function formatRut(rut) {
+  const clean = normalizeRut(rut);
+  if (clean.length < 2) return clean;
+  return `${clean.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${clean.slice(-1)}`;
+}
+
 function claveEleccion(rut, contratoId, fechaIso, comida) {
   return `${normalizeRut(rut)}|${contratoId}|${fechaIso}|${comida}`;
 }
@@ -151,6 +198,7 @@ function validateChoices(rawChoices, allowed) {
 }
 
 module.exports = {
+  TOTEM_TITLE,
   MAX_DIAS_ADELANTE,
   HORA_CORTE_DEFECTO,
   COMIDAS,
@@ -166,6 +214,11 @@ module.exports = {
   editableDays,
   mealsOffered,
   claveEleccion,
+  parseScannedRut,
+  totemMealAt,
+  TOTEM_COMIDAS,
+  chileStamp,
+  formatRut,
   menuText,
   activeTypesOn,
   validateChoices

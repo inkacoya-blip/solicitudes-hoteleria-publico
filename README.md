@@ -103,3 +103,12 @@ Cada trabajador elige, día por día, su **almuerzo y/o cena**: Normal, Hipocal�
 
 Instrucciones exactas de dónde hacer clic para cada paso se las doy por separado
 cuando lleguemos ahí — no se puede avanzar sin que Francisca las autorice.
+
+## Tótem del casino (`totem.html` + `totem.js`, API `/api/totem/<acción>`)
+
+- Tablet Panasonic con pistola lectora (escribe como teclado) e impresora Epson TM-T88 por USB. Se abre una vez con `totem.html#/t/<llave>` (el ERP muestra el enlace en Solicitudes → Menú de trabajadores → «Tótem del casino»); la llave queda guardada en la tablet.
+- La llave es una fila «Tótem» de `ICH_MENU_CANALES` (no sirve como QR de los trabajadores, ni al revés).
+- Al pasar el carnet: el QR trae un enlace del Registro Civil con `RUN=<rut>`; el servidor lo convierte en RUT (`parseScannedRut`, tolera teclados cambiados), busca al comensal, toma lo que eligió en el celular (sin elección = Normal; el supervisor puede cambiarlo y queda lo entregado) y registra un vale por RUT, día y comida en `ICH_MENU_VALES` (90 días). Si pasa dos veces avisa antes de reimprimir.
+- Comida por hora de Chile: desayuno hasta 11:30, almuerzo hasta 16:00, después cena (`totemMealAt` en `menuCore.js`); el supervisor puede tocar otra.
+- Voucher: nombre, empresa, RUT, tipo, comida y fecha/hora en rollo de 80 mm. Para imprimir sin ventana, Chrome se abre con `--kiosk-printing` y la Epson como impresora predeterminada.
+- Lógica: `api/shared/totemHandlers.js`. Pruebas: `node pruebas/_totem.test.js`.

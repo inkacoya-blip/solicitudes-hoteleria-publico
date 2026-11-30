@@ -51,7 +51,7 @@ function createHandlers(deps) {
     if (!channel) return null;
     const f = channel.fields;
     const expired = Boolean(f.FechaExpiracion) && new Date(f.FechaExpiracion).getTime() < nowFn().getTime();
-    if (f.Estado !== 'Activo' || expired) return null;
+    if (f.Estado !== 'Activo' || expired || f.Title === core.TOTEM_TITLE) return null;
     return channel;
   }
 

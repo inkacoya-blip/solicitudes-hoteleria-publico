@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Tótem de comidas — Inka Coya Hotelería</title>
+  <link rel="stylesheet" href="totem.css">
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <img class="logo" src="assets/logo-inka-coya.png" alt="Inka Coya Hotelería">
+      <h1>Tótem de comidas</h1>
+      <div class="clock" id="clock" aria-live="off"></div>
+    </header>
+    <nav class="meals" id="meals" aria-label="Comida"></nav>
+    <section id="menu" class="menu" hidden></section>
+    <form id="scan-form" autocomplete="off">
+      <label for="scan">Pasa el carnet por el lector o escribe el RUT y presiona Enter</label>
+      <input id="scan" name="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+    </form>
+    <section id="result" class="result idle" aria-live="polite">
+      <p class="big">Pasa tu carnet</p>
+    </section>
+  </main>
+  <div id="voucher" aria-hidden="true"></div>
+  <script src="totem.js"></script>
+</body>
+</html>

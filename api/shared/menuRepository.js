@@ -11,7 +11,8 @@ const LISTS = {
   diners: 'ICH_COMENSALES',
   choices: 'ICH_MENU_ELECCIONES',
   rates: 'ICH_CONTRATOS_TARIFAS',
-  menus: 'ICH_MINUTAS_DIARIAS'
+  menus: 'ICH_MINUTAS_DIARIAS',
+  vouchers: 'ICH_MENU_VALES'
 };
 
 const num = (value) => {
@@ -66,6 +67,16 @@ function listRequestsSince(contratoId, desdeIso) {
   return listRecentServiceRequests(num(contratoId), desdeIso);
 }
 
+/** El vale que ya se imprimió para ese RUT, día y comida (Clave = rut|fecha|comida, única). */
+async function findVoucher(clave) {
+  const items = await getListItems(LISTS.vouchers, `filter=fields/Clave eq '${safeText(clave)}'&top=1`);
+  return items[0];
+}
+
+function createVoucher(fields) {
+  return createListItem(LISTS.vouchers, fields);
+}
+
 function createChoice(fields) {
   return createListItem(LISTS.choices, fields);
 }
@@ -84,6 +95,8 @@ module.exports = {
   listRequestsSince,
   createChoice,
   updateChoice,
+  findVoucher,
+  createVoucher,
   getContract,
   getClientName,
   getListItemById
