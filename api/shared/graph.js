@@ -95,6 +95,23 @@ async function getListItems(listDisplayName, oDataQuery) {
   return (data.value || []).map((item) => ({ id: item.id, fields: item.fields }));
 }
 
+/** Como getListItems, pero sigue las páginas (@odata.nextLink) hasta traer todo: para listas que crecen todos los días. */
+async function getAllListItems(listDisplayName, oDataQuery) {
+  const siteId = await getSiteId();
+  const listId = await getListId(listDisplayName);
+  const token = await getAppOnlyToken();
+  let url = `https://graph.microsoft.com/v1.0/sites/${siteId}/lists/${listId}/items?expand=fields${oDataQuery ? `&${oDataQuery}` : ''}`;
+  const all = [];
+  for (let page = 0; url && page < 50; page += 1) {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' } });
+    if (!response.ok) throw new Error(`Lectura de ${listDisplayName} falló (${response.status}): ${await response.text()}`);
+    const data = await response.json();
+    (data.value || []).forEach((item) => all.push({ id: item.id, fields: item.fields }));
+    url = data['@odata.nextLink'];
+  }
+  return all;
+}
+
 async function getListItemById(listDisplayName, itemId) {
   const siteId = await getSiteId();
   const listId = await getListId(listDisplayName);
@@ -160,4 +177,4 @@ async function uploadFileToDrive(path, buffer, contentType) {
   return driveItem.webUrl;
 }
 
-module.exports = { getSiteId, getListId, getListItems, getListItemById, createListItem, updateListItem, uploadFileToDrive };
+module.exports = { getSiteId, getListId, getListItems, getAllListItems, getListItemById, createListItem, updateListItem, uploadFileToDrive };

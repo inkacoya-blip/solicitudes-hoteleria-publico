@@ -125,10 +125,13 @@ textarea { min-height: 70px; resize: vertical; }
 .colacion-hora, .colacion-cantidad, .colacion-obs { padding: 8px 8px; font-size: 0.92rem; }
 .colacion-add { margin: 10px 0 4px; width: auto; padding: 8px 14px; font-size: 0.85rem; }
 
-@media (max-width: 380px) {
-  .colacion-block { grid-template-columns: 1fr 1fr; grid-template-areas: "hora cantidad" "obs obs"; }
+/* Celular: hora y cantidad arriba, el grupo (si hay) y la observación debajo, a todo el ancho (antes el grupo quedaba cortado a la derecha). */
+@media (max-width: 520px) {
+  .colacion-block, .colacion-block:has(.colacion-grupo) { grid-template-columns: 1fr 1fr; grid-template-areas: "hora cantidad" "obs obs"; }
+  .colacion-block:has(.colacion-grupo) { grid-template-areas: "hora cantidad" "grupo grupo" "obs obs"; }
   .colacion-hora { grid-area: hora; }
   .colacion-cantidad { grid-area: cantidad; }
+  .colacion-grupo { grid-area: grupo; }
   .colacion-obs { grid-area: obs; }
 }
 

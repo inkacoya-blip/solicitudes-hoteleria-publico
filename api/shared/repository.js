@@ -1,5 +1,10 @@
-const { getListItems, getListItemById, createListItem, updateListItem } = require('./graph');
+const { getListItems, getAllListItems, getListItemById, createListItem, updateListItem } = require('./graph');
 const { countsForSuggestion } = require('./serviceCatalog');
+
+/** Texto dentro de un filtro OData de Graph: comillas dobladas y codificado para la URL. Sin esto, un «&» (ej. grupo P&P en la ClaveFila) parte la consulta y el envío falla. */
+function odataText(value) {
+  return encodeURIComponent(String(value ?? '').replace(/'/g, "''"));
+}
 
 const LISTS = {
   channels: 'ICH_CANALES_SOLICITUDES',
@@ -40,7 +45,7 @@ function getContract(contratoId) {
 async function getLastOfficialQuantityBefore(contratoId, tipoServicio, beforeDateIso, sugerenciasDesde) {
   const items = await getListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
   );
   const prior = items
     .filter((item) => countsForSuggestion(item.fields.FechaServicio, beforeDateIso, sugerenciasDesde))
@@ -51,7 +56,7 @@ async function getLastOfficialQuantityBefore(contratoId, tipoServicio, beforeDat
 async function hasOfficialRequestForDate(contratoId, tipoServicio, fechaIso) {
   const items = await getListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
   );
   return items.some((item) => (item.fields.FechaServicio || '').slice(0, 10) === fechaIso);
 }
@@ -61,7 +66,7 @@ async function hasOfficialRequestForDate(contratoId, tipoServicio, fechaIso) {
 async function hasOfficialRequestForDateAndHorario(contratoId, tipoServicio, horario, fechaIso, grupo) {
   const items = await getListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
   );
   return items.some((item) => (item.fields.FechaServicio || '').slice(0, 10) === fechaIso
     && (item.fields.HoraServicio || '') === (horario || '')
@@ -71,11 +76,14 @@ async function hasOfficialRequestForDateAndHorario(contratoId, tipoServicio, hor
 /** Solo Colación: todos los bloques 'Oficial' (uno por horario) del día válido anterior más
  * reciente antes de beforeDateIso — nunca mezcla bloques de días distintos entre sí. */
 async function getLastOfficialColacionBlocksBefore(contratoId, tipoServicio, beforeDateIso, sugerenciasDesde) {
-  const items = await getListItems(
+  const items = await getAllListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=999`
   );
-  const prior = items.filter((item) => countsForSuggestion(item.fields.FechaServicio, beforeDateIso, sugerenciasDesde));
+  // Sin los bloques que un envío posterior reemplazó (formulario por horario) ni las filas en 0.
+  const reemplazadas = new Set(items.filter((item) => item.fields.ReemplazaSolicitudId).map((item) => Number(item.fields.ReemplazaSolicitudId)));
+  const prior = items.filter((item) => !reemplazadas.has(Number(item.id)) && Number(item.fields.CantidadOficial) > 0
+    && countsForSuggestion(item.fields.FechaServicio, beforeDateIso, sugerenciasDesde));
   if (prior.length === 0) return [];
   const latestDate = prior.reduce((max, item) => {
     const date = (item.fields.FechaServicio || '').slice(0, 10);
@@ -90,7 +98,7 @@ async function getContractServiceLabel(contratoId) {
 }
 
 async function findChannelByTokenHash(tokenHash) {
-  const items = await getListItems(LISTS.channels, `filter=fields/TokenHash eq '${tokenHash}'&top=1`);
+  const items = await getListItems(LISTS.channels, `filter=fields/TokenHash eq '${odataText(tokenHash)}'&top=1`);
   return items[0];
 }
 
@@ -134,13 +142,13 @@ async function getActiveContractServiceTypes(contratoId, fechaIso) {
 async function findOfficialRequest(contratoId, fechaServicio, tipoServicio) {
   const items = await getListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}' and fields/EstadoSolicitud eq 'Oficial'&top=200`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=200`
   );
   return items.find((item) => (item.fields.FechaServicio || '').slice(0, 10) === fechaServicio);
 }
 
 async function findByClaveFila(claveFila) {
-  const items = await getListItems(LISTS.serviceRequests, `filter=fields/ClaveFila eq '${claveFila}'&top=1`);
+  const items = await getListItems(LISTS.serviceRequests, `filter=fields/ClaveFila eq '${odataText(claveFila)}'&top=1`);
   return items[0];
 }
 
@@ -155,7 +163,7 @@ async function findByClaveFila(claveFila) {
 async function findLatestRequestForReplacement(contratoId, tipoServicio, fechaServicio, horario, grupo) {
   const items = await getListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}'&top=500`
   );
   const candidates = items.filter((item) => (item.fields.FechaServicio || '').slice(0, 10) === fechaServicio
     && item.fields.EstadoSolicitud !== 'Anulada'
@@ -167,7 +175,8 @@ async function findLatestRequestForReplacement(contratoId, tipoServicio, fechaSe
 
 /** Todas las solicitudes de un servicio del contrato — el plan por plantilla busca los reemplazos en memoria, no una consulta por fila. */
 async function listContractServiceRequests(contratoId, tipoServicio) {
-  return getListItems(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${tipoServicio}'&top=500`);
+  // Todas las páginas: un servicio con varios bloques al día pasa las 500 filas en pocas semanas.
+  return getAllListItems(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}'&top=999`);
 }
 
 async function createServiceRequest(fields) {
@@ -194,7 +203,7 @@ async function countRecentAttempts(canalId, codigoCanal, minutesWindow) {
   // filas por ventana de minutos) traer todo por CodigoCanal/CanalId y filtrar es simple y robusto.
   const sinceMs = Date.now() - minutesWindow * 60 * 1000;
   const [accepted, rejected] = await Promise.all([
-    getListItems(LISTS.serviceRequests, `filter=fields/CodigoCanal eq '${codigoCanal}'&top=200`),
+    getListItems(LISTS.serviceRequests, `filter=fields/CodigoCanal eq '${odataText(codigoCanal)}'&top=200`),
     getListItems(LISTS.rejectedAttempts, `filter=fields/CanalId eq ${canalId}&top=200`)
   ]);
   const recent = (items) => items.filter((item) => new Date(item.fields.FechaRecepcion).getTime() >= sinceMs);
@@ -205,7 +214,7 @@ async function countRecentAttempts(canalId, codigoCanal, minutesWindow) {
 
 /** Canal de incidencias por establecimiento — mismo patrón que findChannelByTokenHash, lista separada. */
 async function findIncidentChannelByTokenHash(tokenHash) {
-  const items = await getListItems(LISTS.incidentChannels, `filter=fields/TokenHash eq '${tokenHash}'&top=1`);
+  const items = await getListItems(LISTS.incidentChannels, `filter=fields/TokenHash eq '${odataText(tokenHash)}'&top=1`);
   return items[0];
 }
 
@@ -222,7 +231,7 @@ function createIncidentReport(fields) {
 async function countRecentIncidentAttempts(canalId, codigoCanal, minutesWindow) {
   const sinceMs = Date.now() - minutesWindow * 60 * 1000;
   const [accepted, rejected] = await Promise.all([
-    getListItems(LISTS.workOrders, `filter=fields/CodigoCanal eq '${codigoCanal}'&top=200`),
+    getListItems(LISTS.workOrders, `filter=fields/CodigoCanal eq '${odataText(codigoCanal)}'&top=200`),
     getListItems(LISTS.rejectedAttempts, `filter=fields/CanalId eq ${canalId}&top=200`)
   ]);
   // Si no viene Created/FechaRecepcion en la respuesta de Graph, se cuenta como reciente

@@ -10,6 +10,7 @@ const {
   getActiveContractServiceTypes,
   findByClaveFila,
   findLatestRequestForReplacement,
+  listContractServiceRequests,
   createServiceRequest,
   logRejectedAttempt,
   countRecentAttempts
@@ -184,11 +185,71 @@ module.exports = async function (context, req) {
     const contratoServicio = (contract && contract.fields.ContratoServicio) || (await getContractServiceLabel(fields.ContratoId)) || '';
     const fechaRecepcionIso = now.toISOString();
 
-    for (const { tipoServicio, cantidad, horario, grupo, observacion } of cleanServices) {
+    // Formulario por horario (ej. Mecamin): la hora y el grupo se pueden repetir y cada bloque se cobra aparte.
+    // La clave lleva el número de repetición (#2, #3…) solo desde la segunda vez: un reintento del mismo envío no duplica nada.
+    const vecesPorBloque = {};
+    const filas = cleanServices.map((servicio) => {
+      const base = `${servicio.tipoServicio}|${servicio.horario || ''}|${servicio.grupo || ''}`;
+      vecesPorBloque[base] = (vecesPorBloque[base] || 0) + 1;
+      return { ...servicio, repeticion: porHorario ? vecesPorBloque[base] : 1 };
+    });
+
+    // Formulario por horario: cada envío trae el día completo, así que el último envío reemplaza TODOS los bloques
+    // vigentes de ese día (aunque cambien la hora o el grupo). Cada bloque nuevo se vincula a uno anterior y los
+    // anteriores que sobran quedan reemplazados por una fila en 0. Nada se borra: es solo el vínculo del historial.
+    const vinculos = new Map();
+    const filasEnCero = [];
+    let reemplazaDia = false;
+    if (porHorario) {
+      const tipos = Array.from(new Set([...porHorarioConfig.servicios.map((s) => s.tipo), ...filas.map((f) => f.tipoServicio)]));
+      for (const tipo of tipos) {
+        const delTipo = await listContractServiceRequests(fields.ContratoId, tipo);
+        const delDia = delTipo.filter((item) => String(item.fields.FechaServicio || '').slice(0, 10) === fechaServicio);
+        // Vínculos que ya cuentan (sin los de este mismo envío, para que un reintento arme exactamente lo mismo).
+        const yaReemplazadas = new Set(delDia
+          .filter((item) => item.fields.SubmissionId !== submissionId && item.fields.ReemplazaSolicitudId
+            && item.fields.EstadoSolicitud !== 'Extraordinaria pendiente' && item.fields.EstadoSolicitud !== 'Anulada')
+          .map((item) => Number(item.fields.ReemplazaSolicitudId)));
+        const anteriores = delDia
+          .filter((item) => item.fields.SubmissionId !== submissionId && item.fields.EstadoSolicitud === 'Oficial' && !yaReemplazadas.has(Number(item.id)))
+          .sort((a, b) => Number(a.id) - Number(b.id));
+        if (anteriores.length === 0) continue;
+        reemplazaDia = true;
+        const usadas = new Set();
+        const nuevas = filas.filter((f) => f.tipoServicio === tipo);
+        const reglas = [
+          (f, a) => (a.fields.HoraServicio || '') === (f.horario || '') && (a.fields.GrupoServicio || '') === (f.grupo || ''),
+          (f, a) => (a.fields.GrupoServicio || '') === (f.grupo || ''),
+          () => true
+        ];
+        for (const regla of reglas) {
+          for (const fila of nuevas) {
+            if (vinculos.has(fila)) continue;
+            const anterior = anteriores.find((a) => !usadas.has(a.id) && regla(fila, a));
+            if (anterior) { usadas.add(anterior.id); vinculos.set(fila, Number(anterior.id)); }
+          }
+        }
+        anteriores.filter((a) => !usadas.has(a.id)).forEach((a) => filasEnCero.push({
+          tipoServicio: tipo,
+          cantidad: 0,
+          horario: a.fields.HoraServicio || undefined,
+          grupo: a.fields.GrupoServicio || undefined,
+          observacion: 'Quitado en el nuevo envío del día',
+          repeticion: 1,
+          reemplazaId: Number(a.id)
+        }));
+      }
+    }
+    const tipoSolicitudFinal = reemplazaDia ? 'Reemplazo' : tipoSolicitud;
+    const motivoFinal = tipoSolicitud === 'Reemplazo' ? motivoReemplazo : (reemplazaDia ? 'Nuevo envío del día: reemplaza el anterior' : undefined);
+
+    for (const fila of [...filas, ...filasEnCero]) {
+      const { tipoServicio, cantidad, horario, grupo, observacion, repeticion, reemplazaId } = fila;
       // El horario entra en la clave: para Colación, varios bloques del mismo día+servicio no
       // se reemplazan entre sí, cada uno es su propia fila. Para el resto (horario vacío), la
       // clave queda exactamente igual que antes.
-      const claveFila = `${channel.id}|${submissionId}|${fechaServicio}|${tipoServicio}|${horario || ''}${grupo ? `|${grupo}` : ''}`;
+      const claveFila = `${channel.id}|${submissionId}|${fechaServicio}|${tipoServicio}|${horario || ''}${grupo ? `|${grupo}` : ''}`
+        + (reemplazaId ? `|quita-${reemplazaId}` : (repeticion > 1 ? `#${repeticion}` : ''));
       // Chequeo antes de escribir: evita una llamada innecesaria en el caso normal. La
       // garantía real contra duplicados es la columna ClaveFila con EnforceUniqueValues
       // en SharePoint — si dos envíos llegan casi juntos, SharePoint rechaza el segundo.
@@ -197,9 +258,11 @@ module.exports = async function (context, req) {
 
       // Un reemplazo nunca sobrescribe: solo se vincula al registro anterior para reconstruir el historial.
       // Para Colación, el reemplazo es por horario — reemplaza SU bloque, no los demás del día.
-      const previous = tipoSolicitud === 'Reemplazo'
-        ? await findLatestRequestForReplacement(fields.ContratoId, tipoServicio, fechaServicio, horario, grupo)
-        : undefined;
+      const previousId = porHorario
+        ? (reemplazaId || vinculos.get(fila))
+        : (tipoSolicitud === 'Reemplazo'
+          ? ((await findLatestRequestForReplacement(fields.ContratoId, tipoServicio, fechaServicio, horario, grupo)) || {}).id
+          : undefined);
 
       try {
         await createServiceRequest({
@@ -222,9 +285,9 @@ module.exports = async function (context, req) {
           VersionSolicitud: 1,
           CanalIngreso: 'Formulario externo',
           CodigoCanal: fields.Codigo,
-          TipoSolicitud: tipoSolicitud,
-          MotivoReemplazo: tipoSolicitud === 'Reemplazo' ? motivoReemplazo : undefined,
-          ReemplazaSolicitudId: previous ? previous.id : undefined,
+          TipoSolicitud: tipoSolicitudFinal,
+          MotivoReemplazo: tipoSolicitudFinal === 'Reemplazo' ? motivoFinal : undefined,
+          ReemplazaSolicitudId: previousId ? Number(previousId) : undefined,
           FueraDePlazo: fueraDePlazo,
           SubmissionId: submissionId,
           ClaveFila: claveFila
