@@ -111,7 +111,8 @@ function createTotemHandlers(deps) {
       });
       const schedules = await repo.listTotemSchedules().catch(() => []);
       const horarios = core.totemWindows(schedules, 0);
-      return { ok: true, comida: core.totemMealIn(chileWallClock(now).slice(11, 16), horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios };
+      // A la tablet solo va el horario visible; el término real (hasta cuándo se puede sacar ticket) es interno.
+      return { ok: true, comida: core.totemMealIn(chileWallClock(now).slice(11, 16), horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios: core.totemWindowsPublic(horarios) };
     },
 
     /**
