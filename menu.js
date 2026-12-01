@@ -76,7 +76,7 @@
     app.innerHTML = '';
     app.appendChild(header(info.empresa));
     var body = el('div', { class: 'form-body' });
-    body.appendChild(el('p', { class: 'subtitle', text: 'Escribe tu RUT para elegir qué comes cada día. Elige hasta las ' + info.horaCorte + ' del mismo día y una sola vez: lo elegido no se cambia.' }));
+    body.appendChild(el('p', { class: 'subtitle', text: 'Escribe tu RUT para elegir qué comes cada día. Puedes elegir y cambiar hasta las ' + info.horaCorte + ' del mismo día.' }));
     var form = el('form', {});
     form.appendChild(el('label', { text: 'Tu RUT', for: 'rut' }));
     var rut = el('input', { type: 'text', id: 'rut', name: 'rut', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: '14', placeholder: '12345678-9', required: 'required' });
@@ -143,7 +143,7 @@
     app.appendChild(header(data.empresa || info.empresa));
     var body = el('div', { class: 'form-body' });
     body.appendChild(el('h1', { text: 'Hola, ' + (data.nombre ? data.nombre.charAt(0) + data.nombre.slice(1).toLowerCase() : '') }));
-    body.appendChild(el('p', { class: 'menu-note', text: 'Elige para cada día. Si no eliges, se te prepara el menú Normal. Puedes elegir hasta las ' + data.horaCorte + ' del mismo día, y una sola vez: lo que elijas no se puede cambiar.' }));
+    body.appendChild(el('p', { class: 'menu-note', text: 'Elige para cada día. Si no eliges, se te prepara el menú Normal. Puedes cambiar hasta las ' + data.horaCorte + ' del mismo día; vale la última elección.' }));
 
     var message = el('div', { class: 'message', hidden: 'hidden' });
     if (doneMessage) say(message, doneMessage, 'success');
@@ -162,7 +162,7 @@
         var select = el('select', { id: id });
         meal.opciones.forEach(function (option) { select.appendChild(el('option', { value: option, text: option })); });
         var initial = meal.actual || 'Normal';
-        if (meal.opciones.length === 1 || meal.bloqueada) select.setAttribute('disabled', 'disabled');
+        if (meal.opciones.length === 1) select.setAttribute('disabled', 'disabled');
         select.value = initial;
         select.setAttribute('data-initial', initial);
         select.setAttribute('data-had', meal.actual ? '1' : '');
@@ -184,7 +184,6 @@
         select.addEventListener('change', refreshText);
         refreshText();
         wrap.appendChild(text);
-        if (meal.bloqueada) wrap.appendChild(el('p', { class: 'menu-text', text: '✓ Ya elegiste: ' + (meal.actual || 'Normal') + '. No se puede cambiar.' }));
         wrap.appendChild(warn);
         card.appendChild(wrap);
       });

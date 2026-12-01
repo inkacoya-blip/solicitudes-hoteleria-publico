@@ -80,6 +80,7 @@ const repo = {
     if (db.choices.some((c) => c.fields.Clave === fields.Clave)) throw Object.assign(new Error('dup'), { detail: 'The list item already has the value' });
     db.choices.push({ id: String(nextId++), fields });
   },
+  updateChoice: async (id, fields) => { Object.assign(db.choices.find((c) => c.id === String(id)).fields, fields); },
   findVoucher: async (clave) => db.vouchers.find((v) => v.fields.Clave === clave),
   createVoucher: async (fields) => {
     if (db.vouchers.some((v) => v.fields.Clave === fields.Clave)) throw Object.assign(new Error('dup'), { detail: 'The list item already has the value' });
@@ -198,7 +199,7 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(v.empresa, 'TRIOVIAL');
   assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_NUEVO, contratoId: 7 })).noListado, true); // contrato que no es suyo
 
-  // ---------- La CENA también se elige en el tótem (solo la cena, una sola vez, hasta las 10:00 de hoy) ----------
+  // ---------- La CENA también se elige en el tótem (solo la cena, hasta las 10:00 de hoy; la nueva reemplaza a la anterior) ----------
   db.choices.length = 0;
   db.vouchers.length = 0;
   clock = new Date('2026-12-01T12:16:35Z'); // 09:16 Chile (desayuno, antes de las 10:00)
@@ -217,25 +218,26 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
   assert.strictEqual(db.choices[0].fields.Canal, 'Tótem');
   assert.strictEqual(db.choices[0].fields.Fecha, '2026-12-01');
-  // Una sola vez: no se puede cambiar.
+  // Se puede cambiar hasta las 10:00: reemplaza a la anterior (misma fila).
   e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Normal' });
-  assert.strictEqual(e.ok, false);
-  assert.strictEqual(e.yaElegida, true);
+  assert.strictEqual(e.ok, true);
   assert.strictEqual(db.choices.length, 1);
-  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
-  // Si pasa otra vez, ya no se ofrece elegir: se muestra lo elegido.
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
+  // Si pasa otra vez (ya retiró el desayuno), se le ofrece cambiar y se muestra lo que tiene.
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.ok(v.duplicado);
-  assert.strictEqual(v.eleccion.ya, 'Hipocalórico');
+  assert.strictEqual(v.eleccion.actual, 'Normal');
+  assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
   // Opción inventada o llave mala: no.
   assert.strictEqual((await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'No come' })).ok, false);
   assert.strictEqual((await totem.eleccion({ token: 'otra', codigo: QR_CENA, contratoId: 10, opcion: 'Normal' })).invalido, true);
-  // La cena del celular manda: si ya hay elección (de cualquier canal), el tótem no la cambia.
+  // La elección hecha en el celular también se puede cambiar en el tótem hasta las 10:00.
   db.choices.length = 0;
   db.choices.push({ id: '950', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Normal' } });
   e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
-  assert.strictEqual(e.yaElegida, true);
-  assert.strictEqual(e.opcion, 'Normal');
+  assert.strictEqual(e.ok, true);
+  assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
   // Pasadas las 10:00 del mismo día ya no se puede elegir (aunque el desayuno siga abierto hasta las 11:30).
   db.choices.length = 0;
   db.vouchers.length = 0;
@@ -248,14 +250,14 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(e.ok, false);
   assert.strictEqual(e.cerrada, true);
   assert.strictEqual(db.choices.length, 0);
-  // Dos toques casi juntos: la segunda no pisa a la primera.
+  // Dos toques casi juntos: queda una sola fila y vale la última.
   clock = new Date('2026-12-01T12:16:35Z');
   const raceChoice = createTotemHandlers({ repo: Object.assign({}, repo, { listChoicesOf: (() => { let first = true; return async (rut, c) => { if (first) { first = false; return []; } return db.choices.filter((x) => x.fields.Rut === rut && x.fields.ContratoId === Number(c)); }; })() }), now: () => clock });
   db.choices.push({ id: '960', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Hipocalórico' } });
   e = await raceChoice.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Normal' });
-  assert.strictEqual(e.yaElegida, true);
-  assert.strictEqual(e.opcion, 'Hipocalórico');
+  assert.strictEqual(e.ok, true);
   assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
   clock = new Date('2026-12-01T16:00:00Z');
 
   // Doble lectura casi simultánea: el segundo no crea otro vale, avisa duplicado.

@@ -168,15 +168,14 @@
     window.print();
   }
 
-  /** La cena de hoy se elige aquí, una sola vez y hasta las 10:00 (el servidor lo controla). Solo la cena. */
+  /** La cena de hoy se elige aquí hasta las 10:00 (el servidor lo controla); la nueva reemplaza a la anterior. Solo la cena. */
   function dinnerChoice(v, base) {
     var e = v.eleccion;
     if (!e) return [];
-    if (e.ya) return [p('line', 'Tu cena de hoy: ' + e.ya + ' (ya la elegiste)')];
     if (!e.opciones) return [];
     var box = document.createElement('div');
     box.className = 'dinner';
-    box.appendChild(p('line', '¿Cómo quieres tu CENA de hoy? Se elige una sola vez.'));
+    box.appendChild(p('line', (e.actual ? 'Tu cena de hoy: ' + e.actual + '. ¿Quieres cambiarla?' : '¿Cómo quieres tu CENA de hoy?') + ' Puedes cambiarla hasta las 10:00.'));
     var chosen = actions(e.opciones.map(function (opcion) {
       return btn(opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal', true, function () {
         post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion }).then(function (r) {

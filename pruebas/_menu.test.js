@@ -144,23 +144,24 @@ const RUT = '76.123.456-0';
   assert.strictEqual(cena.fields.ContratoId, 7);
   assert.strictEqual(Object.keys(cena.fields).some((k) => /nombre|salud|obs/i.test(k)), false); // nada de nombres ni texto libre
 
-  // UNA SOLA VEZ: lo ya elegido no se cambia (ni para el otro lado ni reenviando).
+  // Se puede cambiar hasta las 10:00: la nueva elección REEMPLAZA a la anterior (misma fila, no se duplica).
   saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Normal' }] });
-  assert.strictEqual(saved.guardadas, 0);
-  assert.strictEqual(saved.rechazadas, 1);
-  assert.ok(/una sola elección/.test(saved.message));
+  assert.strictEqual(saved.guardadas, 1);
+  assert.strictEqual(saved.rechazadas, 0);
+  assert.strictEqual(db.choices.length, 2);
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Normal');
+  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' }] });
+  assert.strictEqual(saved.guardadas, 1);
+  assert.strictEqual(db.choices.length, 2);
   assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
+  // Reenviar lo mismo no cambia nada.
   saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' }] });
   assert.strictEqual(saved.guardadas, 0);
-  assert.strictEqual(saved.rechazadas, 0); // lo mismo de siempre: no hay nada que rechazar
-  assert.strictEqual(db.choices.length, 2);
   assert.strictEqual(db.choices.length, 2);
 
   // Lo ya elegido vuelve a mostrarse.
   const again = await handlers.lookup({ token: TOKEN, rut: RUT });
   assert.strictEqual(again.dias[0].comidas[1].actual, 'Hipocalórico');
-  assert.strictEqual(again.dias[0].comidas[1].bloqueada, true);   // ya elegida: no se cambia
-  assert.strictEqual(again.dias[0].comidas[0].bloqueada, false);  // el almuerzo sigue libre
   assert.strictEqual(again.dias[2].comidas[1].actual, 'Hipocalórico'); // 4-dic
 
   // Pasada la hora de corte (10:00 del mismo día), el 2-dic ya no se puede elegir (pero el 3-dic sí).
@@ -173,7 +174,7 @@ const RUT = '76.123.456-0';
   assert.strictEqual(saved.rechazadas, 1);
   assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
 
-  // Doble toque simultáneo: la segunda creación choca con la clave única; queda la primera elección (una sola vez).
+  // Doble toque simultáneo: la segunda creación choca con la clave única; la última elección reemplaza a la anterior.
   let calls = 0;
   const racing = createHandlers({
     repo: Object.assign({}, repo, {
@@ -184,9 +185,9 @@ const RUT = '76.123.456-0';
   const before = db.choices.length;
   const race = await racing.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-03', comida: 'Cena', opcion: 'Normal' }] });
   assert.strictEqual(race.ok, true);
-  assert.strictEqual(race.guardadas, 0);
+  assert.strictEqual(race.guardadas, 1);
   assert.strictEqual(db.choices.length, before);
-  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-03' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-03' && c.fields.Comida === 'Cena').fields.Opcion, 'Normal');
 
   // Intentos fallidos: tras 20, el enlace se frena (aunque luego llegue un RUT bueno).
   const limited = createHandlers({ repo, now: () => at('2026-12-02T13:30:00Z') });

@@ -134,8 +134,6 @@ function createHandlers(deps) {
             comida: meal.comida,
             opciones: meal.opciones,
             actual: existing && meal.opciones.includes(existing.fields.Opcion) ? existing.fields.Opcion : null,
-            // Una sola elección por comida: si ya hay una (en el celular o en el tótem), no se cambia.
-            bloqueada: Boolean(existing),
             menuNormal: text.normal,
             menuHipo: meal.opciones.includes('Hipocalórico') ? text.hipo : '',
             // true = la empresa aún no cargó su solicitud de esta comida ese día (no aplica a contratos que piden por horario).
@@ -196,16 +194,13 @@ function createHandlers(deps) {
       (built.days || []).forEach((day) => day.comidas.forEach((meal) => { allowed[`${day.fecha}|${meal.comida}`] = meal.opciones; }));
       const checked = core.validateChoices(body.elecciones, allowed);
       const validas = checked.validas;
-      let rechazadas = checked.rechazadas;
-      let yaElegidas = 0;
+      const rechazadas = checked.rechazadas;
       let guardadas = 0;
       const stamp = now.toISOString();
       for (const choice of validas) {
         const clave = core.claveEleccion(found.rut, built.contratoId, choice.fecha, choice.comida);
         const existing = built.choiceByClave[clave];
         if (existing && existing.fields.Opcion === choice.opcion) continue;
-        // Una sola vez: lo ya elegido no se cambia.
-        if (existing) { yaElegidas += 1; continue; }
         const fields = { Opcion: choice.opcion, Registrado: stamp, Canal: 'Página' };
         if (existing) {
           await repo.updateChoice(existing.id, fields);
@@ -223,18 +218,15 @@ function createHandlers(deps) {
               ...fields
             });
           } catch (error) {
-            // Doble toque (o el tótem justo antes): la otra solicitud ya creó la fila y esa es la elección: una sola vez.
+            // Doble toque (o el tótem justo antes): la otra solicitud ya creó la fila. Se vuelve a leer y la última elección reemplaza a la anterior.
             if (!isDuplicateValueError(error)) throw error;
-            yaElegidas += 1;
-            continue;
+            const again = (await repo.listChoicesOf(found.rut, built.contratoId)).find((item) => item.fields.Clave === clave);
+            if (again) await repo.updateChoice(again.id, fields);
           }
         }
         guardadas += 1;
       }
-      const notes = [];
-      if (rechazadas > 0) notes.push('Algunos días ya cerraron y no se pudieron cambiar.');
-      if (yaElegidas > 0) notes.push('Lo que ya elegiste no se puede cambiar: es una sola elección por comida.');
-      return { ok: true, guardadas, rechazadas: rechazadas + yaElegidas, message: notes.join(' ') };
+      return { ok: true, guardadas, rechazadas, message: rechazadas > 0 ? 'Algunos días ya cerraron y no se pudieron cambiar.' : '' };
     }
   };
 }

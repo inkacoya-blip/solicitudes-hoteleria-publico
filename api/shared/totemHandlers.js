@@ -11,8 +11,8 @@
  *    (ICH_TOTEM_HORARIOS: general y por empresa). Fuera de todos los horarios no imprime, salvo que el supervisor toque una comida.
  *  - Desayuno: «Reforzado» si el contrato tiene tarifa de desayuno reforzado y no de desayuno normal.
  *  - Normal o hipocalórico = lo que el trabajador eligió (sin elección = Normal). El voucher no permite cambiarlo.
- *  - La CENA (y solo la cena) también se elige en el tótem, al pasar el carnet, igual que en el celular: una sola vez por
- *    comida, sin cambios después, y hasta las 10:00 de hoy. Acción `eleccion`.
+ *  - La CENA (y solo la cena) también se elige en el tótem, al pasar el carnet, igual que en el celular: hasta las 10:00 de hoy; la última elección
+ *    reemplaza a la anterior (también la del celular). Acción `eleccion`.
  *  - UN solo vale por RUT, día y comida, sin excepciones: si pasa de nuevo, no imprime y avisa. Además la lista
  *    de vales no admite la misma clave dos veces, así que ni dos lecturas simultáneas generan dos vouchers.
  */
@@ -54,18 +54,17 @@ function createTotemHandlers(deps) {
   }
 
   /**
-   * ¿Puede esta persona elegir hoy su cena aquí? Solo la cena, solo si su empresa tiene cena hipocalórica, una sola vez
-   * (si ya hay una elección, del celular o del tótem, no se cambia) y hasta las 10:00 de hoy (hora de Chile).
-   * Devuelve { comida, opciones, contratoId } si puede elegir, { comida, ya } si ya eligió, o undefined.
+   * ¿Puede esta persona elegir hoy su cena aquí? Solo la cena, solo si su empresa tiene cena hipocalórica y hasta las
+   * 10:00 de hoy (hora de Chile). Si ya había elegido (celular o tótem) puede cambiarla: la nueva reemplaza a la anterior.
+   * Devuelve { comida, opciones, contratoId, actual, choiceId } si puede elegir, o undefined.
    */
   async function cenaChoice(rut, contratoId, fecha, types, now) {
     const offered = core.mealsOffered(types).find((m) => m.comida === 'Cena');
     if (!offered || !offered.opciones.includes('Hipocalórico')) return undefined;
     const clave = core.claveEleccion(rut, contratoId, fecha, 'Cena');
     const found = (await repo.listChoicesOf(rut, contratoId)).find((item) => item.fields.Clave === clave);
-    if (found) return { comida: 'Cena', ya: found.fields.Opcion };
     if (core.cutoffPassed(fecha, undefined, now)) return undefined;
-    return { comida: 'Cena', opciones: ['Normal', 'Hipocalórico'], contratoId };
+    return { comida: 'Cena', opciones: ['Normal', 'Hipocalórico'], contratoId, actual: found ? found.fields.Opcion : null, choiceId: found ? found.id : undefined };
   }
 
   const fullName = (diner) => `${String(diner.fields.Nombres || '').trim()} ${String(diner.fields.Apellidos || '').trim()}`.trim();
@@ -193,7 +192,7 @@ function createTotemHandlers(deps) {
     },
 
     /**
-     * La persona toca «Normal» o «Hipocalórico» para su cena de hoy. Una sola vez; hasta las 10:00.
+     * La persona toca «Normal» o «Hipocalórico» para su cena de hoy. Hasta las 10:00; la nueva reemplaza a la anterior.
      * body: { token, codigo, contratoId?, opcion }
      */
     async eleccion(body) {
@@ -212,8 +211,11 @@ function createTotemHandlers(deps) {
       const types = core.activeTypesOn(await repo.listActiveRates(contratoId), fecha);
       const info = await cenaChoice(rut, contratoId, fecha, types, now);
       if (!info) return { ok: false, cerrada: true, message: 'Ya no se puede elegir la cena de hoy (pasaron las 10:00 o tu empresa no tiene cena hipocalórica).' };
-      if (info.ya) return { ok: false, yaElegida: true, opcion: info.ya, message: 'Ya elegiste tu cena: ' + info.ya + '. No se puede cambiar.' };
       const clave = core.claveEleccion(rut, contratoId, fecha, 'Cena');
+      if (info.choiceId) {
+        if (info.actual !== body.opcion) await repo.updateChoice(info.choiceId, { Opcion: body.opcion, Registrado: now.toISOString(), Canal: 'Tótem' });
+        return { ok: true, comida: 'Cena', opcion: body.opcion };
+      }
       try {
         await repo.createChoice({
           Title: clave,
@@ -229,10 +231,10 @@ function createTotemHandlers(deps) {
           Canal: 'Tótem'
         });
       } catch (error) {
-        // Dos toques casi juntos (o el celular justo antes): la lista no admite repetidos; gana la primera elección.
+        // Dos toques casi juntos (o el celular justo antes): la fila ya existe; se actualiza con la elección de ahora.
         if (!isDuplicateValueError(error)) throw error;
         const again = (await repo.listChoicesOf(rut, contratoId)).find((item) => item.fields.Clave === clave);
-        return { ok: false, yaElegida: true, opcion: again ? again.fields.Opcion : body.opcion, message: 'Ya elegiste tu cena. No se puede cambiar.' };
+        if (again) await repo.updateChoice(again.id, { Opcion: body.opcion, Registrado: now.toISOString(), Canal: 'Tótem' });
       }
       return { ok: true, comida: 'Cena', opcion: body.opcion };
     }
