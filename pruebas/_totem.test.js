@@ -143,10 +143,14 @@ const RUT_JUAN = '10.000.013-K';
 
   // Lo que eligió en el celular se respeta: cena hipocalórica elegida pero la empresa NO tiene hipo de cena → Normal.
   db.choices.push({ id: '900', fields: { Clave: '10000013K|7|2026-12-01|Cena', Rut: '10000013K', ContratoId: 7, Opcion: 'Hipocalórico' } });
-  v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Cena' });
+  const antesCena = clock;
+  clock = new Date('2026-12-01T23:00:00Z'); // 20:00 Chile (cena)
+  v = await totem.vale({ token: KEY, codigo: QR_2024 });
   assert.strictEqual(v.comida, 'Cena');
   assert.strictEqual(v.opcion, 'Normal');
   assert.strictEqual(v.puedeHipo, false);
+  db.vouchers.length = 0;
+  clock = antesCena;
 
   // Con hipo contratado y elegido en el celular: sale hipocalórico sin que nadie lo toque.
   db.choices.push({ id: '901', fields: { Clave: '10000013K|7|2026-12-01|Almuerzo', Rut: '10000013K', ContratoId: 7, Opcion: 'Hipocalórico' } });
@@ -171,10 +175,17 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(v.fueraHorario, true);
   assert.ok(v.message.includes('Almuerzo 12:00–15:00'));
   assert.strictEqual(db.vouchers.length, 0);
-  // El supervisor toca «Almuerzo» y se imprime igual.
+  // Nadie puede forzar la comida desde la tablet: aunque el navegador mande «Almuerzo», fuera de horario no imprime.
   v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Almuerzo' });
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.fueraHorario, true);
+  assert.strictEqual(db.vouchers.length, 0);
+  // Caso Eliana: a las 13:07 mandan «Cena» a la fuerza y igual sale ALMUERZO (la hora manda).
+  clock = new Date('2026-12-01T16:07:13Z'); // 13:07 Chile
+  v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Cena' });
   assert.strictEqual(v.ok, true);
   assert.strictEqual(v.comida, 'Almuerzo');
+  assert.strictEqual(db.vouchers[0].fields.Comida, 'Almuerzo');
   // Madrugada: fuera de todos los horarios.
   clock = new Date('2026-12-01T06:00:00Z'); // 03:00 Chile
   assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).fueraHorario, true);
@@ -242,10 +253,28 @@ const RUT_JUAN = '10.000.013-K';
   db.choices.length = 0;
   db.vouchers.length = 0;
   clock = new Date('2026-12-01T13:30:00Z'); // 10:30 Chile
+  db.choices.push({ id: '970', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Hipocalórico' } });
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.strictEqual(v.ok, true);
   assert.strictEqual(v.comida, 'Desayuno');
   assert.strictEqual(v.eleccion, undefined);
+  // El voucher del desayuno lleva escrita la cena que eligió (trazabilidad), aunque ya no pueda cambiarla.
+  assert.deepStrictEqual(v.cena, { opcion: 'Hipocalórico' });
+  db.choices.length = 0;
+  // Sin elegir nada, la cena que lleva escrita es Normal; quien no tiene cena hipocalórica no lleva línea de cena.
+  db.vouchers.length = 0;
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.deepStrictEqual(v.cena, { opcion: 'Normal' });
+  assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).cena, undefined);
+  db.vouchers.length = 0;
+  // En el almuerzo ya no se ofrece elegir ni se escribe cena en el voucher.
+  clock = new Date('2026-12-01T16:00:00Z'); // 13:00 Chile
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.strictEqual(v.comida, 'Almuerzo');
+  assert.strictEqual(v.eleccion, undefined);
+  assert.strictEqual(v.cena, undefined);
+  db.vouchers.length = 0;
+  clock = new Date('2026-12-01T13:30:00Z');
   e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
   assert.strictEqual(e.ok, false);
   assert.strictEqual(e.cerrada, true);
@@ -259,6 +288,24 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.choices.length, 1);
   assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
   clock = new Date('2026-12-01T16:00:00Z');
+
+  // Velocidad: con memoria activa, el segundo carnet no vuelve a pedir horarios, tarifas ni empresa a SharePoint.
+  {
+    const calls = { schedules: 0, rates: 0, diners: 0 };
+    const counting = Object.assign({}, repo, {
+      listTotemSchedules: async () => { calls.schedules += 1; return repo.listTotemSchedules(); },
+      listActiveRates: async (id) => { calls.rates += 1; return repo.listActiveRates(id); },
+      findDiners: async (rut) => { calls.diners += 1; return repo.findDiners(rut); }
+    });
+    const fast = createTotemHandlers({ repo: counting, now: () => clock, cacheMs: 60000 });
+    clock = new Date('2026-12-01T16:00:00Z');
+    db.vouchers.length = 0;
+    await fast.vale({ token: KEY, codigo: QR_2024 });
+    db.vouchers.length = 0;
+    await fast.vale({ token: KEY, codigo: QR_2024 });
+    assert.deepStrictEqual(calls, { schedules: 1, rates: 1, diners: 1 });
+    db.vouchers.length = 0;
+  }
 
   // Doble lectura casi simultánea: el segundo no crea otro vale, avisa duplicado.
   const racing = createTotemHandlers({ repo: Object.assign({}, repo, { findVoucher: (() => { let first = true; return async (clave) => { if (first) { first = false; return undefined; } return db.vouchers.find((x) => x.fields.Clave === clave); }; })() }), now: () => clock });

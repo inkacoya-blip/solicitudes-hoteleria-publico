@@ -6,7 +6,7 @@ const { createTotemHandlers, ACTIONS, GENERIC_ERROR } = require('../shared/totem
  * Tótem del casino: una sola Function con ruta /api/totem/<acción>. Toda la lógica está en shared/totemHandlers.js
  * (se prueba con SharePoint simulado). Siempre responde 200 con { ok, message }; el detalle técnico queda en los registros.
  */
-const handlers = createTotemHandlers({ repo });
+const handlers = createTotemHandlers({ repo, cacheMs: 45000 });
 
 module.exports = async function (context, req) {
   try {

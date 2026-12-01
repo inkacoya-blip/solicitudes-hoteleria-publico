@@ -4,9 +4,19 @@
   var API = '/api/totem/';
   var MEALS = ['Desayuno', 'Almuerzo', 'Cena'];
   var ERROR_MS = 8000;
-  var DONE_MS = 5000;
+  var DONE_MS = 4000;
   var CHOOSE_MS = 25000;
-  var MANUAL_MS = 5 * 60 * 1000;
+  var DINNER_AUTO_MS = 10000;
+
+  /**
+   * Temas de temporada. Para agregar una fiesta basta una línea: desde/hasta como MM-DD (si «hasta» es menor que «desde»,
+   * cruza el fin de año), saludo que se muestra abajo y efecto (nieve | confeti).
+   */
+  var THEMES = [
+    { id: 'navidad', desde: '12-01', hasta: '12-26', saludo: 'Feliz Navidad', fx: 'nieve' },
+    { id: 'ano-nuevo', desde: '12-27', hasta: '01-07', saludo: 'Feliz Año Nuevo', fx: 'confeti' }
+  ];
+  var CONFETI = ['#FFC107', '#FF7A1A', '#ffffff', '#ffd966'];
 
   var els = {
     clock: document.getElementById('clock'),
@@ -15,18 +25,20 @@
     scan: document.getElementById('scan'),
     result: document.getElementById('result'),
     menu: document.getElementById('menu'),
-    voucher: document.getElementById('voucher')
+    voucher: document.getElementById('voucher'),
+    fx: document.getElementById('fx'),
+    greeting: document.getElementById('greeting')
   };
 
   var token = null;
-  var autoMeal = 'Almuerzo';
+  var autoMeal = '';
   var menus = {};
   var horarios = null;
-  var manualMeal = null;
-  var manualUntil = 0;
   var busy = false;
   var resetTimer = null;
   var idleTimer = null;
+  var pending = null; // voucher que espera que la persona elija su cena antes de imprimirse
+  var themeId = null;
 
   /** Llave del tótem: viaja en el fragmento (#/t/<llave>), se borra de la barra y queda guardada en la tablet. */
   function extractToken() {
@@ -45,19 +57,11 @@
       .then(function (response) { return response.json(); });
   }
 
-  function manualMealNow() {
-    if (manualMeal && Date.now() < manualUntil) return manualMeal;
-    manualMeal = null;
-    return '';
-  }
-
-  function currentMeal() {
-    return manualMealNow() || autoMeal;
-  }
-
   function focusScan() { try { els.scan.focus(); } catch (e) { /* nada */ } }
 
-  /** Menú del día de la comida elegida (normal e hipocalórico), como lo muestra el tótem actual. */
+  // ---------- Horario y menú ----------
+
+  /** Menú del día de la comida que toca (normal e hipocalórico). */
   function renderMenu(meal) {
     var text = menus[meal];
     els.menu.innerHTML = '';
@@ -83,28 +87,72 @@
     els.menu.appendChild(cols);
   }
 
+  /** Las tres comidas con su horario; la que toca ahora va destacada. No son botones: la comida la decide solo el horario. */
   function renderMeals() {
-    var now = currentMeal();
-    renderMenu(now);
+    renderMenu(autoMeal);
     els.meals.innerHTML = '';
     MEALS.forEach(function (meal) {
-      var node = document.createElement('button');
-      node.type = 'button';
+      var node = document.createElement('div');
       node.textContent = meal;
-      if (meal === manualMealNow()) node.className = 'on';
-      node.addEventListener('click', function () {
-        manualMeal = meal === manualMeal ? null : meal;
-        manualUntil = Date.now() + MANUAL_MS;
-        renderMeals();
-        focusScan();
-      });
+      var w = horarios && horarios[meal];
+      if (w) {
+        var small = document.createElement('small');
+        small.textContent = w.desde + '–' + w.hasta;
+        node.appendChild(small);
+      }
+      if (meal === autoMeal) node.className = 'on';
       els.meals.appendChild(node);
     });
   }
 
+  /** Hora de 24 h de Chile («HH:MM»). */
   function tick() {
-    els.clock.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    els.clock.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' });
   }
+
+  // ---------- Tema de temporada ----------
+
+  function chileMonthDay() {
+    var parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    var m = {};
+    parts.forEach(function (part) { m[part.type] = part.value; });
+    return m.month + '-' + m.day;
+  }
+
+  function currentTheme() {
+    var md = chileMonthDay();
+    for (var i = 0; i < THEMES.length; i++) {
+      var t = THEMES[i];
+      var inside = t.desde <= t.hasta ? (md >= t.desde && md <= t.hasta) : (md >= t.desde || md <= t.hasta);
+      if (inside) return t;
+    }
+    return null;
+  }
+
+  function applyTheme() {
+    var theme = currentTheme();
+    var id = theme ? theme.id : '';
+    els.greeting.textContent = theme ? theme.saludo : '';
+    if (id === themeId) return;
+    themeId = id;
+    els.fx.innerHTML = '';
+    if (!theme) return;
+    var count = 26;
+    for (var i = 0; i < count; i++) {
+      var node = document.createElement('span');
+      node.className = 'p ' + theme.fx;
+      var size = theme.fx === 'nieve' ? 4 + Math.random() * 8 : 6 + Math.random() * 6;
+      node.style.left = (Math.random() * 98) + '%';
+      node.style.width = size + 'px';
+      node.style.height = (theme.fx === 'nieve' ? size : size * 1.6) + 'px';
+      node.style.animationDuration = (6 + Math.random() * 8) + 's';
+      node.style.animationDelay = (-Math.random() * 12) + 's';
+      if (theme.fx === 'confeti') node.style.background = CONFETI[i % CONFETI.length];
+      els.fx.appendChild(node);
+    }
+  }
+
+  // ---------- Pantallas ----------
 
   function show(kind, nodes, autoResetMs) {
     if (resetTimer) { window.clearTimeout(resetTimer); resetTimer = null; }
@@ -121,11 +169,11 @@
     return node;
   }
 
-  function btn(label, primary, onClick) {
+  function btn(label, cls, onClick) {
     var node = document.createElement('button');
     node.type = 'button';
     node.textContent = label;
-    if (primary) node.className = 'primary';
+    if (cls) node.className = cls;
     node.addEventListener('click', onClick);
     return node;
   }
@@ -146,11 +194,19 @@
     show('err', [p('big', message)], ERROR_MS);
   }
 
-  var hint = document.getElementById('meals-hint');
-  if (hint) hint.textContent = 'La comida se elige sola según el horario de la empresa. Toca una solo para forzarla (5 minutos).';
+  // ---------- Voucher (lo mínimo de papel) ----------
 
-  /** Imprime el voucher con el formato de siempre: nombre, empresa, RUT, tipo, comida y fecha/hora. */
-  function printVoucher(v) {
+  function stampHora(stamp) { return String(stamp || '').slice(11, 16); }
+  function stampFecha(stamp) {
+    var d = String(stamp || '').slice(0, 10).split('-');
+    return d.length === 3 ? d[2] + '-' + d[1] + '-' + d[0].slice(2) : '';
+  }
+
+  /**
+   * Imprime el voucher en 3 o 4 líneas: nombre · empresa y RUT · comida con hora y fecha · (desayuno) cena elegida.
+   * `cenaOpcion` solo viaja en el desayuno de quien tiene cena hipocalórica: queda escrito lo que eligió, para trazabilidad.
+   */
+  function printVoucher(v, cenaOpcion) {
     els.voucher.innerHTML = '';
     function row(cls, text) {
       var node = document.createElement('div');
@@ -158,71 +214,117 @@
       node.textContent = text;
       els.voucher.appendChild(node);
     }
+    var extra = v.opcion === 'Hipocalórico' ? ' · HIPOCALÓRICO' : v.opcion === 'Reforzado' ? ' · REFORZADO' : (v.puedeHipo ? ' · NORMAL' : '');
     row('v-name', v.nombre);
-    row('v-row', 'Empresa: ' + v.empresa);
-    row('v-row', 'RUT: ' + v.rut);
-    row('v-row', 'Tipo: ' + v.comida);
-    row('v-comida', 'Comida: ' + (v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : v.opcion === 'Reforzado' ? 'REFORZADO' : 'Normal'));
-    row('v-row', 'Fecha/Hora: ' + v.fechaHora);
-    row('v-cut', '');
+    row('v-sub', v.empresa + ' · ' + v.rut);
+    row('v-main', v.comida.toUpperCase() + extra + '  ' + stampHora(v.fechaHora) + '  ' + stampFecha(v.fechaHora));
+    if (v.comida === 'Desayuno' && cenaOpcion) row('v-cena', 'CENA: ' + cenaOpcion.toUpperCase());
     window.print();
   }
 
-  /** La cena de hoy se elige aquí hasta las 10:00 (el servidor lo controla); la nueva reemplaza a la anterior. Solo la cena. */
-  function dinnerChoice(v, base) {
+  function tagFor(opcion) {
+    var tag = document.createElement('span');
+    tag.className = 'tag' + (opcion === 'Hipocalórico' ? ' hipo' : '');
+    tag.textContent = opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : opcion === 'Reforzado' ? 'REFORZADO' : 'Normal';
+    return tag;
+  }
+
+  /** Voucher listo: se imprime y se muestra la confirmación. */
+  function finishVoucher(v, cenaOpcion) {
+    printVoucher(v, cenaOpcion);
+    var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tagFor(v.opcion)];
+    if (v.comida === 'Desayuno' && cenaOpcion) nodes.push(p('line', 'Cena: ' + cenaOpcion));
+    nodes.push(p('line', 'Retira tu voucher'));
+    show('ok', nodes, DONE_MS);
+  }
+
+  /** Botones Normal / Hipocalórico de la cena (resalta la elección actual). */
+  function dinnerButtons(e, onPick) {
+    return actions(e.opciones.map(function (opcion) {
+      return btn(opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal', e.actual === opcion ? 'on' : 'primary', function () { onPick(opcion); });
+    }));
+  }
+
+  /**
+   * Desayuno de alguien con cena hipocalórica, antes de las 10:00: primero elige la cena y recién ahí se imprime el voucher,
+   * con la cena escrita. Si no toca nada en unos segundos, se imprime con la elección que ya tenía (o Normal).
+   */
+  function offerDinnerThenPrint(v, base) {
     var e = v.eleccion;
-    if (!e) return [];
-    if (!e.opciones) return [];
+    var finished = false;
+    var timer = null;
+    function done(opcion) {
+      if (finished) return;
+      finished = true;
+      if (timer) window.clearTimeout(timer);
+      pending = null;
+      finishVoucher(v, opcion);
+    }
+    function currentChoice() { return e.actual || (v.cena && v.cena.opcion) || 'Normal'; }
+    pending = { flush: function () { done(currentChoice()); } };
+    timer = window.setTimeout(function () { done(currentChoice()); }, DINNER_AUTO_MS);
     var box = document.createElement('div');
     box.className = 'dinner';
-    box.appendChild(p('line', (e.actual ? 'Tu cena de hoy: ' + e.actual + '. ¿Quieres cambiarla?' : '¿Cómo quieres tu CENA de hoy?') + ' Puedes cambiarla hasta las 10:00.'));
-    var chosen = actions(e.opciones.map(function (opcion) {
-      return btn(opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal', true, function () {
-        post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion }).then(function (r) {
-          if (r.ok) show('ok', [p('name', v.nombre), p('big', 'Cena ' + r.opcion + ' registrada')], DONE_MS);
-          else show('err', [p('name', v.nombre), p('big', r.message || 'No se pudo registrar.')], ERROR_MS);
-        }).catch(function () { showError('Sin conexión con el servidor. Revisa el internet de la tablet.'); });
-      });
+    box.appendChild(p('line', '¿Cómo quieres tu CENA de hoy?'));
+    box.appendChild(dinnerButtons(e, function (opcion) {
+      if (finished) return;
+      post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion })
+        .then(function (r) { done(r && r.ok ? r.opcion : currentChoice()); })
+        .catch(function () { done(currentChoice()); });
     }));
-    box.appendChild(chosen);
-    return [box];
+    box.appendChild(p('nota', 'Puedes cambiarla hasta las 10:00 volviendo a pasar tu carnet.'));
+    show('ok', [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), box], 0);
   }
 
   function showVoucherDone(v, base) {
-    var tag = document.createElement('span');
-    tag.className = 'tag' + (v.opcion === 'Hipocalórico' ? ' hipo' : '');
-    tag.textContent = v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : v.opcion === 'Reforzado' ? 'REFORZADO' : 'Normal';
-    var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tag, p('line', 'Retira tu voucher')].concat(dinnerChoice(v, base));
-    show('ok', nodes, v.eleccion && v.eleccion.opciones ? CHOOSE_MS : DONE_MS);
+    if (v.comida === 'Desayuno' && v.eleccion && v.eleccion.opciones) { offerDinnerThenPrint(v, base); return; }
+    finishVoucher(v, v.cena && v.cena.opcion);
   }
 
   function showChoose(v, base) {
     var nodes = [p('name', v.nombre), p('line', 'Figura en más de una empresa. ¿Cuál es?')];
     nodes.push(actions(v.escoger.map(function (o) {
-      return btn(o.etiqueta || ('Contrato ' + o.contratoId), true, function () {
-        send({ codigo: base.codigo, comida: base.comida, contratoId: o.contratoId });
+      return btn(o.etiqueta || ('Contrato ' + o.contratoId), 'primary', function () {
+        send({ codigo: base.codigo, contratoId: o.contratoId });
       });
     })));
     show('warn', nodes, 0);
   }
 
+  /** Ya retiró: no se imprime otro. Si todavía puede cambiar su cena (desayuno, antes de las 10:00), puede hacerlo aquí. */
   function showDuplicate(v, base) {
-    var when = v.duplicado && v.duplicado.hora ? new Date(v.duplicado.hora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '';
-    // Un solo vale por persona y comida: no hay botón para imprimir otro.
-    show('err', [
+    var when = v.duplicado && v.duplicado.hora ? new Date(v.duplicado.hora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' }) : '';
+    var nodes = [
       p('name', v.nombre),
       p('big', 'YA RETIRÓ SU ' + v.comida.toUpperCase()),
       p('line', (when ? 'A las ' + when + ' · ' : '') + (v.duplicado.opcion || 'Normal') + '. No se imprime otro voucher.')
-    ].concat(dinnerChoice(v, base)), v.eleccion && v.eleccion.opciones ? CHOOSE_MS : ERROR_MS);
+    ];
+    var e = v.comida === 'Desayuno' && v.eleccion && v.eleccion.opciones ? v.eleccion : null;
+    if (e) {
+      var box = document.createElement('div');
+      box.className = 'dinner';
+      box.appendChild(p('line', (e.actual ? 'Tu cena de hoy: ' + e.actual + '. ¿Quieres cambiarla?' : '¿Cómo quieres tu CENA de hoy?')));
+      box.appendChild(dinnerButtons(e, function (opcion) {
+        post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion }).then(function (r) {
+          if (r.ok) show('ok', [p('name', v.nombre), p('big', 'Cena ' + r.opcion + ' registrada')], DONE_MS);
+          else show('err', [p('name', v.nombre), p('big', r.message || 'No se pudo registrar.')], ERROR_MS);
+        }).catch(function () { showError('Sin conexión con el servidor. Revisa el internet de la tablet.'); });
+      }));
+      box.appendChild(p('nota', 'Hasta las 10:00 puedes cambiarla.'));
+      nodes.push(box);
+    }
+    show('err', nodes, e ? CHOOSE_MS : ERROR_MS);
   }
+
+  // ---------- Pasada del carnet ----------
 
   function send(extra) {
     if (busy) return;
+    // Si la persona anterior aún no tocaba su cena, su voucher sale ya, con lo que tenía, antes de atender al siguiente.
+    if (pending) pending.flush();
     busy = true;
-    // La comida la decide el servidor según la hora y el horario de la empresa; solo se manda si el supervisor tocó una.
+    // La comida NO se manda: la decide el servidor solo por la hora y el horario de la empresa.
     var body = { token: token, codigo: extra.codigo };
-    var forced = extra.comida || manualMealNow();
-    if (forced) body.comida = forced;
     if (extra.contratoId) body.contratoId = extra.contratoId;
     show('idle', [p('big', 'Un momento…')], 0);
     post('vale', body).then(function (v) {
@@ -232,7 +334,6 @@
       if (v.escoger) { showChoose(v, body); return; }
       if (v.duplicado) { showDuplicate(v, body); return; }
       showVoucherDone(v, body);
-      printVoucher(v);
     }).catch(function () {
       busy = false;
       showError('Sin conexión con el servidor. Revisa el internet de la tablet.');
@@ -260,17 +361,18 @@
   function refreshMeal() {
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
-      if (info.ok) { autoMeal = info.comida || autoMeal; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
+      if (info.ok) { autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
       else if (info.invalido) showError('Este tótem no está autorizado. Abre el enlace que entrega el administrador.');
     }).catch(function () { /* se reintenta en un minuto */ });
   }
 
   token = extractToken();
   tick();
+  applyTheme();
   renderMeals();
   if (!token) showError('Falta la llave del tótem. Abre el enlace que entrega el administrador.');
   else refreshMeal();
-  window.setInterval(function () { tick(); renderMeals(); }, 15000);
+  window.setInterval(function () { tick(); applyTheme(); }, 15000);
   window.setInterval(refreshMeal, 60000);
   focusScan();
 })();

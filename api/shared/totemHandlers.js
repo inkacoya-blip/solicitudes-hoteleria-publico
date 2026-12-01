@@ -8,7 +8,7 @@
  *  - El código que lee la pistola (QR del carnet = enlace del Registro Civil con el RUN) se convierte en RUT aquí.
  *  - Solo entra quien está en la lista de comensales. Si figura en varias empresas, se elige cuál.
  *  - La comida (desayuno, almuerzo o cena) sale de la hora de Chile y del horario de la empresa del trabajador
- *    (ICH_TOTEM_HORARIOS: general y por empresa). Fuera de todos los horarios no imprime, salvo que el supervisor toque una comida.
+ *    (ICH_TOTEM_HORARIOS: general y por empresa). Fuera de todos los horarios no imprime. La tablet NO puede forzar otra comida.
  *  - Desayuno: «Reforzado» si el contrato tiene tarifa de desayuno reforzado y no de desayuno normal.
  *  - Normal o hipocalórico = lo que el trabajador eligió (sin elección = Normal). El voucher no permite cambiarlo.
  *  - La CENA (y solo la cena) también se elige en el tótem, al pasar el carnet, igual que en el celular: hasta las 10:00 de hoy; la última elección
@@ -29,8 +29,33 @@ function isDuplicateValueError(error) {
 }
 
 function createTotemHandlers(deps) {
-  const repo = deps.repo;
+  const rawRepo = deps.repo;
   const nowFn = deps.now || (() => new Date());
+
+  /**
+   * Velocidad: lo que casi no cambia (llave del tótem, horarios, tarifas, nombres de empresa, lista de comensales) se guarda
+   * en memoria unos segundos para no ir a SharePoint en cada carnet. Solo se activa si se entrega `cacheMs` (la Function lo hace;
+   * las pruebas no, para ver siempre los datos al día). Lo que cambia con cada pasada (vales y elecciones) nunca se guarda.
+   */
+  const cacheMs = Number(deps.cacheMs) || 0;
+  const memo = new Map();
+  const cached = (key, fn) => {
+    if (!cacheMs) return fn();
+    const hit = memo.get(key);
+    if (hit && Date.now() - hit.at < cacheMs) return hit.value;
+    const value = Promise.resolve(fn()).catch((error) => { memo.delete(key); throw error; });
+    memo.set(key, { at: Date.now(), value });
+    if (memo.size > 500) memo.delete(memo.keys().next().value);
+    return value;
+  };
+  const repo = Object.assign({}, rawRepo, {
+    findChannelByTokenHash: (hash) => cached('ch|' + hash, () => rawRepo.findChannelByTokenHash(hash)),
+    listTotemSchedules: () => cached('sch', () => rawRepo.listTotemSchedules()),
+    listActiveRates: (id) => cached('rt|' + id, () => rawRepo.listActiveRates(id)),
+    findDiners: (rut) => cached('dn|' + rut, () => rawRepo.findDiners(rut)),
+    getClientName: (id) => cached('cl|' + id, () => rawRepo.getClientName(id)),
+    getContract: (id) => cached('ct|' + id, () => rawRepo.getContract(id))
+  });
 
   async function channelFor(body) {
     const token = body && typeof body.token === 'string' ? body.token.trim() : '';
@@ -58,11 +83,11 @@ function createTotemHandlers(deps) {
    * 10:00 de hoy (hora de Chile). Si ya había elegido (celular o tótem) puede cambiarla: la nueva reemplaza a la anterior.
    * Devuelve { comida, opciones, contratoId, actual, choiceId } si puede elegir, o undefined.
    */
-  async function cenaChoice(rut, contratoId, fecha, types, now) {
+  async function cenaChoice(rut, contratoId, fecha, types, now, choices) {
     const offered = core.mealsOffered(types).find((m) => m.comida === 'Cena');
     if (!offered || !offered.opciones.includes('Hipocalórico')) return undefined;
     const clave = core.claveEleccion(rut, contratoId, fecha, 'Cena');
-    const found = (await repo.listChoicesOf(rut, contratoId)).find((item) => item.fields.Clave === clave);
+    const found = (choices || await repo.listChoicesOf(rut, contratoId)).find((item) => item.fields.Clave === clave);
     if (core.cutoffPassed(fecha, undefined, now)) return undefined;
     return { comida: 'Cena', opciones: ['Normal', 'Hipocalórico'], contratoId, actual: found ? found.fields.Opcion : null, choiceId: found ? found.id : undefined };
   }
@@ -121,33 +146,46 @@ function createTotemHandlers(deps) {
       const fecha = chileWallClock(now).slice(0, 10);
       const contratoId = Number(diner.fields.ContratoId);
 
-      // La comida la fija el supervisor si tocó una; si no, la hora y el horario de la empresa de esta persona.
-      let comida = core.TOTEM_COMIDAS.includes(body.comida) ? body.comida : '';
-      if (!comida) {
-        const windows = core.totemWindows(await repo.listTotemSchedules().catch(() => []), contratoId);
-        comida = core.totemMealIn(chileWallClock(now).slice(11, 16), windows);
-        if (!comida) return { ok: false, fueraHorario: true, message: `Fuera de horario. ${core.totemWindowsText(windows)}` };
-      }
+      // La comida SOLO la decide la hora de Chile y el horario de la empresa de esta persona. Nadie puede forzarla desde la tablet
+      // (el campo «comida» que mande el navegador se ignora): así no sale una cena a mediodía por un toque equivocado.
+      // Todo lo que hace falta se lee en paralelo para que el voucher salga lo más rápido posible.
+      const [schedules, rates, choices] = await Promise.all([
+        repo.listTotemSchedules().catch(() => []),
+        repo.listActiveRates(contratoId),
+        repo.listChoicesOf(rut, contratoId)
+      ]);
+      const windows = core.totemWindows(schedules, contratoId);
+      const comida = core.totemMealIn(chileWallClock(now).slice(11, 16), windows);
+      if (!comida) return { ok: false, fueraHorario: true, message: `Fuera de horario. ${core.totemWindowsText(windows)}` };
 
-      const types = core.activeTypesOn(await repo.listActiveRates(contratoId), fecha);
+      const types = core.activeTypesOn(rates, fecha);
       // ¿Esta empresa tiene hipocalórico de esta comida? (solo almuerzo y cena)
       let hipoOk = false;
       if (comida !== 'Desayuno') {
         const offered = core.mealsOffered(types).find((m) => m.comida === comida);
         hipoOk = Boolean(offered && offered.opciones.includes('Hipocalórico'));
       }
-      const eleccion = await cenaChoice(rut, contratoId, fecha, types, now).catch(() => undefined);
+      // La cena se elige solo al pasar por el desayuno (y hasta las 10:00). En el almuerzo y la cena ya no se ofrece elegir.
+      const eleccion = comida === 'Desayuno' ? await cenaChoice(rut, contratoId, fecha, types, now, choices).catch(() => undefined) : undefined;
       const reforzado = comida === 'Desayuno' && types.includes('Desayuno reforzado') && !types.includes('Desayuno');
 
       // Lo que eligió en el celular (sin elección = Normal).
       let elegida = 'Normal';
       if (hipoOk) {
-        const choices = await repo.listChoicesOf(rut, contratoId);
         const found = choices.find((item) => item.fields.Clave === core.claveEleccion(rut, contratoId, fecha, comida));
         if (found && found.fields.Opcion === 'Hipocalórico') elegida = 'Hipocalórico';
       }
 
       const opcion = reforzado ? 'Reforzado' : elegida;
+      // Trazabilidad: el voucher del desayuno lleva escrita la cena que eligió (solo si su empresa tiene cena hipocalórica).
+      let cena;
+      if (comida === 'Desayuno') {
+        const offeredCena = core.mealsOffered(types).find((m) => m.comida === 'Cena');
+        if (offeredCena && offeredCena.opciones.includes('Hipocalórico')) {
+          const foundCena = choices.find((item) => item.fields.Clave === core.claveEleccion(rut, contratoId, fecha, 'Cena'));
+          cena = { opcion: foundCena && foundCena.fields.Opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal' };
+        }
+      }
 
       const clave = `${rut}|${fecha}|${comida}`;
       const existing = await repo.findVoucher(clave);
@@ -188,7 +226,7 @@ function createTotemHandlers(deps) {
         const again = await repo.findVoucher(clave);
         return { ...base, duplicado: { opcion: again ? again.fields.Opcion : opcion, hora: again ? again.fields.Impreso || '' : '' }, opcion: again ? again.fields.Opcion : opcion, eleccion };
       }
-      return { ...base, opcion, fechaHora: core.chileStamp(now), eleccion };
+      return { ...base, opcion, fechaHora: core.chileStamp(now), eleccion, cena };
     },
 
     /**
