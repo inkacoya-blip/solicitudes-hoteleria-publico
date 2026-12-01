@@ -1,4 +1,4 @@
-const { getListItems, getListItemById, createListItem, updateListItem } = require('./graph');
+const { getListItems, getAllListItems, getListItemById, createListItem, updateListItem } = require('./graph');
 const { countsForSuggestion } = require('./serviceCatalog');
 
 /** Texto dentro de un filtro OData de Graph: comillas dobladas y codificado para la URL. Sin esto, un «&» (ej. grupo P&P en la ClaveFila) parte la consulta y el envío falla. */
@@ -76,11 +76,14 @@ async function hasOfficialRequestForDateAndHorario(contratoId, tipoServicio, hor
 /** Solo Colación: todos los bloques 'Oficial' (uno por horario) del día válido anterior más
  * reciente antes de beforeDateIso — nunca mezcla bloques de días distintos entre sí. */
 async function getLastOfficialColacionBlocksBefore(contratoId, tipoServicio, beforeDateIso, sugerenciasDesde) {
-  const items = await getListItems(
+  const items = await getAllListItems(
     LISTS.serviceRequests,
-    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=500`
+    `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}' and fields/EstadoSolicitud eq 'Oficial'&top=999`
   );
-  const prior = items.filter((item) => countsForSuggestion(item.fields.FechaServicio, beforeDateIso, sugerenciasDesde));
+  // Sin los bloques que un envío posterior reemplazó (formulario por horario) ni las filas en 0.
+  const reemplazadas = new Set(items.filter((item) => item.fields.ReemplazaSolicitudId).map((item) => Number(item.fields.ReemplazaSolicitudId)));
+  const prior = items.filter((item) => !reemplazadas.has(Number(item.id)) && Number(item.fields.CantidadOficial) > 0
+    && countsForSuggestion(item.fields.FechaServicio, beforeDateIso, sugerenciasDesde));
   if (prior.length === 0) return [];
   const latestDate = prior.reduce((max, item) => {
     const date = (item.fields.FechaServicio || '').slice(0, 10);
@@ -172,7 +175,8 @@ async function findLatestRequestForReplacement(contratoId, tipoServicio, fechaSe
 
 /** Todas las solicitudes de un servicio del contrato — el plan por plantilla busca los reemplazos en memoria, no una consulta por fila. */
 async function listContractServiceRequests(contratoId, tipoServicio) {
-  return getListItems(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}'&top=500`);
+  // Todas las páginas: un servicio con varios bloques al día pasa las 500 filas en pocas semanas.
+  return getAllListItems(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contratoId} and fields/TipoServicio eq '${odataText(tipoServicio)}'&top=999`);
 }
 
 async function createServiceRequest(fields) {

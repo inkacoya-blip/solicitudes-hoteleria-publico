@@ -403,9 +403,10 @@
           if (!horario && isColacion(servicio)) { colacionSinHora = servicio; return; }
           var grupo = block.grupo ? block.grupo.value : '';
           if (block.grupo && !grupo) { grupoFaltante = servicio; return; }
-          // Dos grupos pueden pedir a la misma hora (ej. 06:30 Mantención y 06:30 P&P); el mismo grupo dos veces, no.
+          // Formulario por horario (ej. Mecamin): la hora y el grupo se pueden repetir — cada bloque se guarda y se cobra
+          // aparte (en la colación reforzada los distingue la observación). En el formulario de siempre, el mismo bloque dos veces no.
           var clave = horario + '|' + grupo;
-          if (horasUsadas[clave]) { horaRepetida = nombreServicio(servicio) + (horario ? ' ' + horario : ' sin hora') + (grupo ? ' ' + grupo : ''); return; }
+          if (!porHorario && horasUsadas[clave]) { horaRepetida = nombreServicio(servicio) + (horario ? ' ' + horario : ' sin hora') + (grupo ? ' ' + grupo : ''); return; }
           horasUsadas[clave] = true;
           servicios.push({
             tipoServicio: servicio,
@@ -857,7 +858,7 @@
 
         var vigentesParaReemplazo = {};
         vigentes.forEach(function (s) {
-          if (s.estado !== 'reemplazada' && s.estado !== 'no-aceptada') {
+          if (s.estado !== 'reemplazada' && s.estado !== 'no-aceptada' && Number(s.cantidad) > 0) {
             if (!vigentesParaReemplazo[s.tipoServicio]) vigentesParaReemplazo[s.tipoServicio] = [];
             vigentesParaReemplazo[s.tipoServicio].push({ cantidad: s.cantidad, horario: s.horario, grupo: s.grupo, observacion: s.observacion });
           }
