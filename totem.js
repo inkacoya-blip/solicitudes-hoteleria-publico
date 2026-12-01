@@ -5,6 +5,7 @@
   var MEALS = ['Desayuno', 'Almuerzo', 'Cena'];
   var ERROR_MS = 8000;
   var DONE_MS = 5000;
+  var CHOOSE_MS = 25000;
   var MANUAL_MS = 5 * 60 * 1000;
 
   var els = {
@@ -167,12 +168,33 @@
     window.print();
   }
 
+  /** La cena de hoy se elige aquí, una sola vez y hasta las 10:00 (el servidor lo controla). Solo la cena. */
+  function dinnerChoice(v, base) {
+    var e = v.eleccion;
+    if (!e) return [];
+    if (e.ya) return [p('line', 'Tu cena de hoy: ' + e.ya + ' (ya la elegiste)')];
+    if (!e.opciones) return [];
+    var box = document.createElement('div');
+    box.className = 'dinner';
+    box.appendChild(p('line', '¿Cómo quieres tu CENA de hoy? Se elige una sola vez.'));
+    var chosen = actions(e.opciones.map(function (opcion) {
+      return btn(opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal', true, function () {
+        post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion }).then(function (r) {
+          if (r.ok) show('ok', [p('name', v.nombre), p('big', 'Cena ' + r.opcion + ' registrada')], DONE_MS);
+          else show('err', [p('name', v.nombre), p('big', r.message || 'No se pudo registrar.')], ERROR_MS);
+        }).catch(function () { showError('Sin conexión con el servidor. Revisa el internet de la tablet.'); });
+      });
+    }));
+    box.appendChild(chosen);
+    return [box];
+  }
+
   function showVoucherDone(v, base) {
     var tag = document.createElement('span');
     tag.className = 'tag' + (v.opcion === 'Hipocalórico' ? ' hipo' : '');
     tag.textContent = v.opcion === 'Hipocalórico' ? 'HIPOCALÓRICO' : v.opcion === 'Reforzado' ? 'REFORZADO' : 'Normal';
-    var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tag, p('line', 'Retira tu voucher')];
-    show('ok', nodes, DONE_MS);
+    var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tag, p('line', 'Retira tu voucher')].concat(dinnerChoice(v, base));
+    show('ok', nodes, v.eleccion && v.eleccion.opciones ? CHOOSE_MS : DONE_MS);
   }
 
   function showChoose(v, base) {
@@ -192,7 +214,7 @@
       p('name', v.nombre),
       p('big', 'YA RETIRÓ SU ' + v.comida.toUpperCase()),
       p('line', (when ? 'A las ' + when + ' · ' : '') + (v.duplicado.opcion || 'Normal') + '. No se imprime otro voucher.')
-    ], ERROR_MS);
+    ].concat(dinnerChoice(v, base)), v.eleccion && v.eleccion.opciones ? CHOOSE_MS : ERROR_MS);
   }
 
   function send(extra) {

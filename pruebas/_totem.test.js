@@ -6,6 +6,7 @@ const { createHandlers } = require('../api/shared/menuHandlers');
 
 // ---------- Lectura del código de la pistola ----------
 const QR_NUEVO = 'https://portal.sidiv.registrocivil.cl/docstatus?RUN=11111111-1&type=CEDULA&serial=B00000000&mrz=B00000000099021412902142&name=PERSONA%20DE%20PRUEBA';
+const QR_CENA = 'https://portal.sidiv.registrocivil.cl/docstatus?RUN=22222222-2&type=CEDULA&serial=B00000001&mrz=B00000001099021412902143&name=PERSONA%20DE%20PRUEBA';
 const QR_2024 = 'https://portal.sidiv.registrocivil.cl/docstatus?RUN=10000013-K&type=CEDULA&serial=100000000&mrz=100000000295060662906069';
 assert.strictEqual(core.parseScannedRut(QR_NUEVO), '111111111');
 assert.strictEqual(core.parseScannedRut(QR_2024), '10000013K');
@@ -60,9 +61,10 @@ const db = {
     { id: '10', fields: { Rut: '100000130'.replace(/0$/, 'K'), Nombres: 'JUAN CARLOS', Apellidos: 'PEREZ SOTO', Empresa: 'ORBIT GARANT', ClienteId: 5, ContratoId: 7, Activo: true } },
     { id: '11', fields: { Rut: '111111111', Nombres: 'ANA', Apellidos: 'DIAZ', Empresa: 'MECAMIN', ClienteId: 6, ContratoId: 8, Activo: true } },
     { id: '12', fields: { Rut: '111111111', Nombres: 'ANA', Apellidos: 'DIAZ', Empresa: 'TRIOVIAL', ClienteId: 9, ContratoId: 9, Activo: true } },
-    { id: '13', fields: { Rut: '761234560', Nombres: 'BAJA', Apellidos: 'X', ContratoId: 7, Activo: false } }
+    { id: '13', fields: { Rut: '761234560', Nombres: 'BAJA', Apellidos: 'X', ContratoId: 7, Activo: false } },
+    { id: '14', fields: { Rut: '222222222', Nombres: 'ANA', Apellidos: 'DIAZ', Empresa: 'MECAMIN CENA', ClienteId: 6, ContratoId: 10, Activo: true } }
   ],
-  rates: { 7: [{ tipo: 'Desayuno', desde: '' }, { tipo: 'Almuerzo', desde: '' }, { tipo: 'Almuerzo hipocalórica', desde: '' }, { tipo: 'Cena', desde: '' }], 8: [{ tipo: 'Almuerzo', desde: '' }], 9: [{ tipo: 'Almuerzo', desde: '' }, { tipo: 'Desayuno reforzado', desde: '' }] },
+  rates: { 7: [{ tipo: 'Desayuno', desde: '' }, { tipo: 'Almuerzo', desde: '' }, { tipo: 'Almuerzo hipocalórica', desde: '' }, { tipo: 'Cena', desde: '' }], 8: [{ tipo: 'Almuerzo', desde: '' }], 9: [{ tipo: 'Almuerzo', desde: '' }, { tipo: 'Desayuno reforzado', desde: '' }], 10: [{ tipo: 'Desayuno', desde: '' }, { tipo: 'Cena', desde: '' }, { tipo: 'Cena hipocalórica', desde: '' }] },
   choices: [],
   vouchers: [],
   schedules: []
@@ -74,6 +76,10 @@ const repo = {
   listChoicesOf: async (rut, contratoId) => db.choices.filter((c) => c.fields.Rut === rut && c.fields.ContratoId === Number(contratoId)),
   listTotemSchedules: async () => db.schedules,
   listMenusBetween: async () => [{ id: '900', fields: { Estado: 'Vigente', Fecha: '2026-12-01T00:00:00Z', AlmuerzoProteico: 'Pollo', CenaProteico: 'Pescado', CenaHipocalorica: 'Ensalada de atún' } }],
+  createChoice: async (fields) => {
+    if (db.choices.some((c) => c.fields.Clave === fields.Clave)) throw Object.assign(new Error('dup'), { detail: 'The list item already has the value' });
+    db.choices.push({ id: String(nextId++), fields });
+  },
   findVoucher: async (clave) => db.vouchers.find((v) => v.fields.Clave === clave),
   createVoucher: async (fields) => {
     if (db.vouchers.some((v) => v.fields.Clave === fields.Clave)) throw Object.assign(new Error('dup'), { detail: 'The list item already has the value' });
@@ -191,6 +197,66 @@ const RUT_JUAN = '10.000.013-K';
   v = await totem.vale({ token: KEY, codigo: QR_NUEVO, contratoId: 9 });
   assert.strictEqual(v.empresa, 'TRIOVIAL');
   assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_NUEVO, contratoId: 7 })).noListado, true); // contrato que no es suyo
+
+  // ---------- La CENA también se elige en el tótem (solo la cena, una sola vez, hasta las 10:00 de hoy) ----------
+  db.choices.length = 0;
+  db.vouchers.length = 0;
+  clock = new Date('2026-12-01T12:16:35Z'); // 09:16 Chile (desayuno, antes de las 10:00)
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.comida, 'Desayuno');
+  assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
+  assert.strictEqual(v.eleccion.comida, 'Cena');
+  // Una empresa sin cena hipocalórica no ofrece la elección.
+  assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).eleccion, undefined);
+  // Elige: queda guardada con canal «Tótem».
+  let e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
+  assert.strictEqual(e.ok, true);
+  assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Comida, 'Cena');
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
+  assert.strictEqual(db.choices[0].fields.Canal, 'Tótem');
+  assert.strictEqual(db.choices[0].fields.Fecha, '2026-12-01');
+  // Una sola vez: no se puede cambiar.
+  e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Normal' });
+  assert.strictEqual(e.ok, false);
+  assert.strictEqual(e.yaElegida, true);
+  assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
+  // Si pasa otra vez, ya no se ofrece elegir: se muestra lo elegido.
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.ok(v.duplicado);
+  assert.strictEqual(v.eleccion.ya, 'Hipocalórico');
+  // Opción inventada o llave mala: no.
+  assert.strictEqual((await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'No come' })).ok, false);
+  assert.strictEqual((await totem.eleccion({ token: 'otra', codigo: QR_CENA, contratoId: 10, opcion: 'Normal' })).invalido, true);
+  // La cena del celular manda: si ya hay elección (de cualquier canal), el tótem no la cambia.
+  db.choices.length = 0;
+  db.choices.push({ id: '950', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Normal' } });
+  e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
+  assert.strictEqual(e.yaElegida, true);
+  assert.strictEqual(e.opcion, 'Normal');
+  // Pasadas las 10:00 del mismo día ya no se puede elegir (aunque el desayuno siga abierto hasta las 11:30).
+  db.choices.length = 0;
+  db.vouchers.length = 0;
+  clock = new Date('2026-12-01T13:30:00Z'); // 10:30 Chile
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.comida, 'Desayuno');
+  assert.strictEqual(v.eleccion, undefined);
+  e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
+  assert.strictEqual(e.ok, false);
+  assert.strictEqual(e.cerrada, true);
+  assert.strictEqual(db.choices.length, 0);
+  // Dos toques casi juntos: la segunda no pisa a la primera.
+  clock = new Date('2026-12-01T12:16:35Z');
+  const raceChoice = createTotemHandlers({ repo: Object.assign({}, repo, { listChoicesOf: (() => { let first = true; return async (rut, c) => { if (first) { first = false; return []; } return db.choices.filter((x) => x.fields.Rut === rut && x.fields.ContratoId === Number(c)); }; })() }), now: () => clock });
+  db.choices.push({ id: '960', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Hipocalórico' } });
+  e = await raceChoice.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Normal' });
+  assert.strictEqual(e.yaElegida, true);
+  assert.strictEqual(e.opcion, 'Hipocalórico');
+  assert.strictEqual(db.choices.length, 1);
+  clock = new Date('2026-12-01T16:00:00Z');
 
   // Doble lectura casi simultánea: el segundo no crea otro vale, avisa duplicado.
   const racing = createTotemHandlers({ repo: Object.assign({}, repo, { findVoucher: (() => { let first = true; return async (clave) => { if (first) { first = false; return undefined; } return db.vouchers.find((x) => x.fields.Clave === clave); }; })() }), now: () => clock });

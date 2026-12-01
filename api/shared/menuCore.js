@@ -9,7 +9,8 @@ const { operatesOnWeekday } = require('./serviceCatalog');
 /** Título de la fila de ICH_MENU_CANALES que es la llave del tótem (no sirve como QR de los trabajadores). */
 const TOTEM_TITLE = 'Tótem';
 const MAX_DIAS_ADELANTE = 14;
-const HORA_CORTE_DEFECTO = '20:00';
+// Regla de la empresa: se elige hasta las 10:00 DEL MISMO DÍA del servicio (la cena del 1-dic, hasta las 10:00 del 1-dic).
+const HORA_CORTE_DEFECTO = '10:00';
 const COMIDAS = ['Almuerzo', 'Cena'];
 const OPCIONES = ['Normal', 'Hipocalórico'];
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -55,9 +56,9 @@ function diaNumber(fechaIso) {
   return Number(fechaIso.replace(/-/g, ''));
 }
 
-/** true si ya pasó la hora de corte: «horaCorte del día anterior al servicio», hora de Chile. */
+/** true si ya pasó la hora de corte: «horaCorte del mismo día del servicio», hora de Chile. */
 function cutoffPassed(fechaIso, horaCorte, now) {
-  return chileWallClock(now) > `${addDays(fechaIso, -1)} ${horaCorteOf(horaCorte)}`;
+  return chileWallClock(now) > `${fechaIso} ${horaCorteOf(horaCorte)}`;
 }
 
 /**

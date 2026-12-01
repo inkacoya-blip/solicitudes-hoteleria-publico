@@ -9,22 +9,23 @@ assert.strictEqual(core.validateRut('76.123.456-0'), true);
 assert.strictEqual(core.validateRut('76.123.456-1'), false);
 assert.strictEqual(core.validateRut('abc'), false);
 
-// Corte: 20:00 del día anterior, hora de Chile (diciembre = UTC-3).
+// Corte: 10:00 DEL MISMO DÍA del servicio, hora de Chile (diciembre = UTC-3): la cena del 2-dic se elige hasta las 10:00 del 2-dic.
 const at = (iso) => new Date(iso);
-assert.strictEqual(core.cutoffPassed('2026-12-02', '20:00', at('2026-12-01T22:59:00Z')), false); // 19:59 Chile
-assert.strictEqual(core.cutoffPassed('2026-12-02', '20:00', at('2026-12-01T23:01:00Z')), true);  // 20:01 Chile
-assert.strictEqual(core.cutoffPassed('2026-12-02', undefined, at('2026-12-01T23:01:00Z')), true);  // por defecto 20:00
-assert.strictEqual(core.cutoffPassed('2026-12-02', '22:00', at('2026-12-01T23:01:00Z')), false);   // configurable
+assert.strictEqual(core.cutoffPassed('2026-12-02', '10:00', at('2026-12-02T12:59:00Z')), false); // 09:59 Chile
+assert.strictEqual(core.cutoffPassed('2026-12-02', '10:00', at('2026-12-02T13:01:00Z')), true);  // 10:01 Chile
+assert.strictEqual(core.cutoffPassed('2026-12-02', undefined, at('2026-12-02T13:01:00Z')), true);  // por defecto 10:00
+assert.strictEqual(core.cutoffPassed('2026-12-02', undefined, at('2026-12-01T23:30:00Z')), false); // la víspera a las 20:30 todavía se puede
+assert.strictEqual(core.cutoffPassed('2026-12-02', '12:00', at('2026-12-02T13:01:00Z')), false);   // configurable
 
-// Días editables: a las 10:00 del 1-dic se puede desde el 2-dic hasta el 15-dic (14 días adelante desde hoy).
-let days = core.editableDays(at('2026-12-01T13:00:00Z'), '20:00', undefined);
-assert.strictEqual(days[0], '2026-12-02');
+// Días editables: a las 09:00 del 1-dic todavía se puede el mismo 1-dic (hasta las 10:00) y hasta el 15-dic (14 días adelante).
+let days = core.editableDays(at('2026-12-01T12:00:00Z'), undefined, undefined);
+assert.strictEqual(days[0], '2026-12-01');
 assert.strictEqual(days[days.length - 1], '2026-12-15');
-// Pasadas las 20:00 del 1-dic, el 2-dic ya no se puede.
-days = core.editableDays(at('2026-12-01T23:30:00Z'), '20:00', undefined);
-assert.strictEqual(days[0], '2026-12-03');
+// Pasadas las 10:00 del 1-dic, el 1-dic ya no se puede; el 2-dic sí.
+days = core.editableDays(at('2026-12-01T13:30:00Z'), undefined, undefined);
+assert.strictEqual(days[0], '2026-12-02');
 // Solo los días de servicio del contrato (lunes a viernes).
-days = core.editableDays(at('2026-12-01T13:00:00Z'), '20:00', JSON.stringify(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']));
+days = core.editableDays(at('2026-12-01T13:30:00Z'), undefined, JSON.stringify(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']));
 assert.ok(days.every((d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5; }));
 
 // Comidas ofrecidas según tarifas: hipocalórico solo si el contrato lo tiene.
@@ -77,7 +78,7 @@ const repo = {
   getContract: async () => db.contract,
   getClientName: async () => 'MECAMIN'
 };
-let clock = at('2026-12-01T13:00:00Z'); // 10:00 en Chile
+let clock = at('2026-12-01T13:30:00Z'); // 10:30 en Chile: el 1-dic ya cerró, el 2-dic sigue abierto
 const handlers = createHandlers({ repo, now: () => clock });
 const RUT = '76.123.456-0';
 
@@ -88,7 +89,7 @@ const RUT = '76.123.456-0';
   const resolved = await handlers.resolve({ token: TOKEN });
   assert.strictEqual(resolved.ok, true);
   assert.strictEqual(resolved.empresa, 'MECAMIN');
-  assert.strictEqual(resolved.horaCorte, '20:00');
+  assert.strictEqual(resolved.horaCorte, '10:00');
 
   // RUT mal escrito, de otra empresa o dado de baja: no entra.
   assert.strictEqual((await handlers.lookup({ token: TOKEN, rut: '76.123.456-1' })).ok, false);
@@ -143,29 +144,36 @@ const RUT = '76.123.456-0';
   assert.strictEqual(cena.fields.ContratoId, 7);
   assert.strictEqual(Object.keys(cena.fields).some((k) => /nombre|salud|obs/i.test(k)), false); // nada de nombres ni texto libre
 
-  // Cambiar y reenviar lo mismo: actualiza, no duplica; igual no vuelve a escribir.
-  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Normal' }] });
-  assert.strictEqual(saved.guardadas, 1);
+  // UNA SOLA VEZ: lo ya elegido no se cambia (ni para el otro lado ni reenviando).
   saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Normal' }] });
   assert.strictEqual(saved.guardadas, 0);
+  assert.strictEqual(saved.rechazadas, 1);
+  assert.ok(/una sola elección/.test(saved.message));
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
+  saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' }] });
+  assert.strictEqual(saved.guardadas, 0);
+  assert.strictEqual(saved.rechazadas, 0); // lo mismo de siempre: no hay nada que rechazar
+  assert.strictEqual(db.choices.length, 2);
   assert.strictEqual(db.choices.length, 2);
 
   // Lo ya elegido vuelve a mostrarse.
   const again = await handlers.lookup({ token: TOKEN, rut: RUT });
-  assert.strictEqual(again.dias[0].comidas[1].actual, 'Normal');
+  assert.strictEqual(again.dias[0].comidas[1].actual, 'Hipocalórico');
+  assert.strictEqual(again.dias[0].comidas[1].bloqueada, true);   // ya elegida: no se cambia
+  assert.strictEqual(again.dias[0].comidas[0].bloqueada, false);  // el almuerzo sigue libre
   assert.strictEqual(again.dias[2].comidas[1].actual, 'Hipocalórico'); // 4-dic
 
-  // Pasada la hora de corte, el 2-dic ya no se cambia (pero el 3-dic sí).
-  clock = at('2026-12-01T23:30:00Z'); // 20:30 en Chile
+  // Pasada la hora de corte (10:00 del mismo día), el 2-dic ya no se puede elegir (pero el 3-dic sí).
+  clock = at('2026-12-02T13:30:00Z'); // 10:30 del 2-dic en Chile
   saved = await handlers.save({ token: TOKEN, rut: RUT, elecciones: [
     { fecha: '2026-12-02', comida: 'Cena', opcion: 'Hipocalórico' },
     { fecha: '2026-12-03', comida: 'Cena', opcion: 'Hipocalórico' }
   ] });
   assert.strictEqual(saved.guardadas, 1);
   assert.strictEqual(saved.rechazadas, 1);
-  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Normal');
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-02' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
 
-  // Doble toque simultáneo: la segunda creación choca con la clave única y se resuelve como actualización.
+  // Doble toque simultáneo: la segunda creación choca con la clave única; queda la primera elección (una sola vez).
   let calls = 0;
   const racing = createHandlers({
     repo: Object.assign({}, repo, {
@@ -176,11 +184,12 @@ const RUT = '76.123.456-0';
   const before = db.choices.length;
   const race = await racing.save({ token: TOKEN, rut: RUT, elecciones: [{ fecha: '2026-12-03', comida: 'Cena', opcion: 'Normal' }] });
   assert.strictEqual(race.ok, true);
+  assert.strictEqual(race.guardadas, 0);
   assert.strictEqual(db.choices.length, before);
-  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-03' && c.fields.Comida === 'Cena').fields.Opcion, 'Normal');
+  assert.strictEqual(db.choices.find((c) => c.fields.Fecha === '2026-12-03' && c.fields.Comida === 'Cena').fields.Opcion, 'Hipocalórico');
 
   // Intentos fallidos: tras 20, el enlace se frena (aunque luego llegue un RUT bueno).
-  const limited = createHandlers({ repo, now: () => at('2026-12-01T13:00:00Z') });
+  const limited = createHandlers({ repo, now: () => at('2026-12-02T13:30:00Z') });
   for (let i = 0; i < 20; i += 1) await limited.lookup({ token: TOKEN, rut: '11.111.111-1' });
   const blocked = await limited.lookup({ token: TOKEN, rut: RUT });
   assert.strictEqual(blocked.ok, false);
@@ -188,7 +197,7 @@ const RUT = '76.123.456-0';
 
   // ---------- Enlace GENERAL: un solo QR para todas las empresas ----------
   db.channels.push({ id: '3', fields: { Estado: 'Activo', TokenHash: hashToken('general'), HoraCorte: '20:00' } });
-  clock = at('2026-12-01T13:00:00Z');
+  clock = at('2026-12-02T13:30:00Z');
   const general = createHandlers({ repo, now: () => clock });
   const g = await general.resolve({ token: 'general' });
   assert.strictEqual(g.ok, true);
