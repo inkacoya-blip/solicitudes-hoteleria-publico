@@ -72,3 +72,15 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
   #voucher .v-main { font-weight: 800; font-size: 11pt; }
   #voucher .v-cena { font-weight: 800; font-size: 11pt; }
 }
+
+/* Fuera de horario: «Servicio no disponible hasta las HH:MM». Azul con borde naranja, letras grandes. */
+.result.closed { background: linear-gradient(160deg, #ffffff 0%, var(--crema) 100%); border-color: var(--naranja); color: var(--azul-osc); gap: 6px; }
+.result.closed .closed-icon { width: 120px; height: 120px; border-radius: 50%; border: 10px solid var(--naranja); position: relative; margin-bottom: 10px; }
+.result.closed .closed-icon::before, .result.closed .closed-icon::after { content: ""; position: absolute; left: 50%; bottom: 50%; width: 10px; background: var(--azul-osc); border-radius: 5px; transform-origin: 50% 100%; }
+.result.closed .closed-icon::before { height: 38px; margin-left: -5px; }
+.result.closed .closed-icon::after { height: 28px; margin-left: -5px; transform: rotate(90deg); }
+.result.closed .closed-title { margin: 0; font-size: 54px; font-weight: 800; line-height: 1.05; }
+.result.closed .closed-hours { margin: 0; font-size: 72px; font-weight: 900; line-height: 1.05; color: var(--naranja-osc); }
+.result.closed .closed-sorry { margin: 14px 0 0; font-size: 30px; }
+.result.closed .closed-sign { margin: 4px 0 0; font-size: 30px; font-weight: 700; letter-spacing: .04em; color: var(--azul); }
+@media (max-width: 760px) { .result.closed .closed-icon { width: 80px; height: 80px; border-width: 7px; } .result.closed .closed-title { font-size: 34px; } .result.closed .closed-hours { font-size: 46px; } .result.closed .closed-sorry, .result.closed .closed-sign { font-size: 20px; } }

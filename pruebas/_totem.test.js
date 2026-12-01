@@ -56,6 +56,12 @@ assert.strictEqual(core.totemMealIn('12:00', core.totemWindows(rows, 7)), 'Almue
 assert.strictEqual(core.totemWindowsText(core.totemWindows([], 0)), 'Desayuno 05:00–09:00 · Almuerzo 13:00–14:00 · Cena 18:00–22:00'); // el mensaje nunca muestra el término real
 assert.strictEqual(core.totemWindows([{ fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '23:00', Muestra: '22:00' } }], 0).Cena.muestra, '22:00');
 assert.strictEqual(core.totemWindows([{ fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '23:00', Muestra: '23:30' } }], 0).Cena.muestra, '23:00'); // no puede mostrar más que el real
+// Fuera de horario: a qué hora vuelve el servicio (lo que dice el aviso del tótem).
+assert.strictEqual(core.totemNextOpening('10:45', general), '13:00');
+assert.strictEqual(core.totemNextOpening('15:30', general), '18:00');
+assert.strictEqual(core.totemNextOpening('23:30', general), '05:00');
+assert.strictEqual(core.totemNextOpening('03:00', general), '05:00');
+assert.strictEqual(core.totemNextOpening('13:30', general), '');
 assert.strictEqual(core.chileStamp(new Date('2026-12-01T13:05:09Z')), '2026-12-01 10:05:09');
 
 // ---------- Handlers con SharePoint simulado ----------
@@ -184,7 +190,8 @@ const RUT_JUAN = '10.000.013-K';
   v = await totem.vale({ token: KEY, codigo: QR_2024 });
   assert.strictEqual(v.ok, false);
   assert.strictEqual(v.fueraHorario, true);
-  assert.ok(v.message.includes('Almuerzo 12:00–15:00'));
+  assert.strictEqual(v.proximaApertura, '12:00'); // horario propio de la empresa: vuelve a las 12:00
+  assert.strictEqual(v.message, 'Servicio no disponible hasta las 12:00. Disculpe las molestias. Equipo Inka Coya');
   assert.strictEqual(db.vouchers.length, 0);
   // Nadie puede forzar la comida desde la tablet: aunque el navegador mande «Almuerzo», fuera de horario no imprime.
   v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Almuerzo' });

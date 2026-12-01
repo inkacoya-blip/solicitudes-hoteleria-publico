@@ -182,6 +182,16 @@ function totemWindowsText(windows) {
   return TOTEM_COMIDAS.map((comida) => `${comida} ${windows[comida].desde}–${windows[comida].muestra || windows[comida].hasta}`).join(' · ');
 }
 
+/**
+ * Cuándo vuelve a abrir el tótem si ahora está cerrado: el inicio de la próxima comida (ej. 10:45 → «13:00»;
+ * 15:30 → «18:00»; 23:30 o 03:00 → «05:00» del día siguiente). '' si ahora está abierto.
+ */
+function totemNextOpening(horaChile, windows) {
+  if (totemMealIn(horaChile, windows)) return '';
+  const starts = TOTEM_COMIDAS.map((comida) => windows[comida].desde).sort();
+  return starts.find((desde) => desde > horaChile) || starts[0];
+}
+
 /** Horario que se envía a la tablet: solo lo visible. El término real no sale del servidor. */
 function totemWindowsPublic(windows) {
   const out = {};
@@ -269,6 +279,7 @@ module.exports = {
   TOTEM_HORARIOS_DEFECTO,
   TOTEM_COMIDAS,
   totemWindowsPublic,
+  totemNextOpening,
   chileStamp,
   formatRut,
   menuText,
