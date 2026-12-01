@@ -32,8 +32,8 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .menu .col span { font-size: 19px; text-transform: uppercase; }
 @media (max-width: 760px) { #app { padding: 8px 10px; } .top h1 { font-size: 24px; } .clock { font-size: 26px; } .meals div { font-size: 19px; } .meals div small { font-size: 13px; } #scan { font-size: 24px; } .result .big { font-size: 36px; } .result .name { font-size: 32px; } .menu .cols { flex-direction: column; } }
 
-#scan-form label { display: block; font-size: 19px; color: #dbe8ff; margin-bottom: 5px; }
-#scan { width: 100%; font-size: 30px; padding: 12px 16px; border: 3px solid #fff; border-radius: 12px; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
+#scan-form label { display: block; font-size: 15px; color: #dbe8ff; margin-bottom: 4px; }
+#scan { width: 100%; font-size: 24px; padding: 8px 14px; border: 3px solid #fff; border-radius: 12px; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
 #scan:focus { border-color: var(--naranja); outline: none; }
 
 /* La tarjeta de resultado ocupa todo el espacio que sobra y deja el contenido centrado. */
@@ -53,7 +53,13 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .result .dinner { width: 100%; margin-top: 8px; padding-top: 10px; border-top: 3px dashed #b9cdea; }
 .result .dinner .line { font-size: 26px; font-weight: 700; }
 .result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
-.result.idle .big { color: #7f9bc9; }
+.result.idle { border-color: var(--naranja); }
+.result.idle .big { color: var(--azul); font-size: 62px; }
+.result .sub { margin: 0; font-size: 26px; color: #4a6aa0; }
+.scanicon { margin-bottom: 6px; }
+.scanicon svg { width: 380px; height: auto; max-width: 70%; }
+.scanline { animation: escanear 2.2s ease-in-out infinite alternate; }
+@keyframes escanear { from { transform: translateY(0); } to { transform: translateY(130px); } }
 
 .foot { text-align: center; font-size: 17px; color: #dbe8ff; line-height: 1.25; padding-top: 2px; }
 .foot strong { display: block; color: #FFC38A; font-size: 22px; }
