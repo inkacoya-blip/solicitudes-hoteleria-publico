@@ -66,13 +66,13 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .foot strong:empty { display: none; }
 .foot .lema { display: block; color: #fff; font-weight: 600; }
 
-/* Voucher: rollo térmico de 80 mm. Lo mínimo posible de papel: 3 o 4 líneas, sin márgenes ni línea de corte. */
+/* Voucher: rollo térmico de 80 mm. 3 o 4 líneas, sin línea de corte; 1 cm de papel extra al final (pedido 02-12). */
 #voucher { display: none; }
 @page { size: 80mm auto; margin: 0; }
 @media print {
   html, body { background: #fff !important; height: auto; margin: 0; }
   #app, #fx { display: none !important; }
-  #voucher { display: block; width: 72mm; margin: 0 auto; padding: 1mm 1mm 0; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.2; }
+  #voucher { display: block; width: 72mm; margin: 0 auto; padding: 1mm 1mm 10mm; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.2; }
   #voucher .v-name { font-weight: 700; font-size: 11pt; text-transform: uppercase; }
   #voucher .v-sub { font-size: 8.5pt; }
   #voucher .v-main { font-weight: 800; font-size: 11pt; }
