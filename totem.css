@@ -1,69 +1,120 @@
-:root { --azul: #0A58CA; --azul-osc: #083D8F; --naranja: #FF7A1A; --naranja-osc: #C2570C; --crema: #FFF3E6; --ok: #1e8a4c; --warn: #d98200; --err: #c62828; }
+:root { --azul: #0A58CA; --azul-osc: #083D8F; --marino: #0b2a63; --naranja: #FF7A1A; --naranja-osc: #C2570C; --dorado: #F2A23A; --crema: #FFF3E6; --ok: #1e8a4c; --warn: #d98200; --err: #c62828; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
-body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI", Roboto, Arial, sans-serif; -webkit-user-select: none; user-select: none; overflow-x: hidden; }
+/* Todo va en rem: la pantalla se escala sola según el ancho/alto de la tablet. */
+html { height: 100%; font-size: clamp(11px, min(2.4vw, 1.4vh), 26px); }
+body { margin: 0; min-height: 100%; color: #fff; font-family: "Segoe UI", Roboto, Arial, sans-serif; -webkit-user-select: none; user-select: none; overflow-x: hidden;
+  background:
+    radial-gradient(ellipse 90% 40% at 15% 0%, rgba(80,160,255,.45), transparent 70%),
+    radial-gradient(ellipse 80% 35% at 100% 100%, rgba(60,150,255,.40), transparent 70%),
+    radial-gradient(ellipse 70% 25% at 0% 78%, rgba(40,120,240,.35), transparent 70%),
+    linear-gradient(180deg, #0a49b0 0%, #0A58CA 45%, #083D8F 100%);
+  background-attachment: fixed; }
 
-/* Tema de temporada (nieve, confeti…): capa detrás del contenido, solo movimiento por transform (liviano para la tablet). */
-#fx { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
-#fx .p { position: absolute; top: -20px; will-change: transform; animation: caer linear infinite; }
-#fx .nieve { background: #fff; border-radius: 50%; opacity: .85; }
+/* Olas de fondo (todo el año): arriba y abajo, detrás del contenido. */
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 0; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; }
+body::before { top: 0; height: 14vh; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 200' preserveAspectRatio='none'><path d='M900 0 L900 70 C 700 140 520 20 300 70 C 180 100 80 60 0 30 L0 0 Z' fill='%2360b0ff' fill-opacity='.16'/></svg>"); }
+body::after { bottom: 0; height: 15vh; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 360' preserveAspectRatio='none'><path d='M0 150 C 180 60 380 250 900 90 L900 360 L0 360 Z' fill='%2360b0ff' fill-opacity='.22'/><path d='M0 215 C 300 130 600 290 900 175 L900 360 L0 360 Z' fill='%23ffffff' fill-opacity='.08'/><path d='M0 150 C 180 60 380 250 900 90' fill='none' stroke='%23ffffff' stroke-opacity='.45' stroke-width='3'/><path d='M0 215 C 300 130 600 290 900 175' fill='none' stroke='%23F2A23A' stroke-opacity='.55' stroke-width='2.5'/></svg>"); }
+
+/* Tema de temporada: copos detrás del contenido; solo movimiento por transform (liviano para la tablet). */
+#fx { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+#fx .p { position: absolute; top: -30px; will-change: transform; animation: caer linear infinite; color: #fff; line-height: 1; }
+#fx .nieve { opacity: .8; }
 #fx .confeti { border-radius: 2px; opacity: .9; animation-name: caerGira; }
 @keyframes caer { to { transform: translate3d(24px, 110vh, 0); } }
 @keyframes caerGira { to { transform: translate3d(-30px, 110vh, 0) rotate(540deg); } }
 
-#app { position: relative; z-index: 1; height: 100vh; min-height: 100vh; max-width: 1100px; margin: 0 auto; padding: 14px 22px 10px; display: flex; flex-direction: column; gap: 12px; }
-.top { display: flex; align-items: center; gap: 14px; }
-.logo { height: 58px; width: auto; background: #fff; border-radius: 12px; padding: 5px 10px; }
-.top h1 { margin: 0; font-size: 32px; font-weight: 700; flex: 1; }
-.clock { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--naranja); color: #fff; border-radius: 12px; padding: 4px 16px; }
+#app { position: relative; z-index: 1; min-height: 100vh; max-width: 960px; margin: 0 auto; padding: 1.2rem 1.4rem .8rem; display: flex; flex-direction: column; justify-content: flex-start; gap: .9rem; }
+#app > .titulo, #app > .foot { margin-top: auto; }
+#app > .meals, #app > .menu, #app > #scan-form { margin-top: 1.1rem; }
 
-/* Horario de comidas: solo informa cuál toca ahora (no se toca). */
-.meals { display: flex; gap: 10px; }
-.meals div { flex: 1; text-align: center; border-radius: 14px; padding: 10px 6px; font-size: 26px; font-weight: 700; background: var(--azul-osc); color: #a9c8ff; border: 3px solid transparent; }
-.meals div small { display: block; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.meals div.on { background: var(--naranja); color: #fff; border-color: #fff; }
+/* Encabezado: logo a la izquierda (con gorro en Navidad); F5 y hora a la derecha. */
+.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 1rem; }
+.brand { justify-self: center; position: relative; padding-top: 3rem; }
+.logo { display: block; height: 6.8rem; width: auto; filter: drop-shadow(0 2px 5px rgba(0,0,0,.35)); }
+.gorro { display: none; position: absolute; top: 1.1rem; left: -3.3rem; width: 7.4rem; height: auto; transform: rotate(-22deg); transform-origin: 60% 80%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+[data-tema="navidad"] .gorro { display: block; }
+.side { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.f5 { border: 0; border-radius: .7rem; background: linear-gradient(180deg, #ff9a3c, #e8650a); color: #fff; font-size: 1.1rem; font-weight: 700; padding: .4rem 1rem; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
+.clock { text-align: center; line-height: 1.05; }
+.clock strong { display: block; font-size: 2.6rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.clock small { font-size: .95rem; color: #dbe8ff; }
 
-.menu { background: var(--crema); color: var(--azul-osc); border-radius: 14px; padding: 10px 14px; }
-.menu h2 { margin: 0 0 6px; font-size: 21px; text-align: center; color: var(--naranja-osc); }
-.menu .cols { display: flex; gap: 10px; }
-.menu .col { flex: 1; background: #fff; border: 1px solid #f2d3b0; border-radius: 10px; padding: 6px 10px; text-align: center; }
-.menu .col strong { display: block; font-size: 17px; color: var(--naranja-osc); margin-bottom: 2px; }
-.menu .col span { font-size: 19px; text-transform: uppercase; }
-@media (max-width: 760px) { #app { padding: 8px 10px; } .top h1 { font-size: 24px; } .clock { font-size: 26px; } .meals div { font-size: 19px; } .meals div small { font-size: 13px; } #scan { font-size: 24px; } .result .big { font-size: 36px; } .result .name { font-size: 32px; } .menu .cols { flex-direction: column; } }
+.titulo { margin: 0; display: flex; align-items: center; gap: 1rem; font-size: 2rem; font-weight: 700; text-align: center; }
+.titulo::before, .titulo::after { content: ""; flex: 1; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--dorado)); }
+.titulo::after { background: linear-gradient(270deg, transparent, var(--dorado)); }
 
-#scan-form label { display: block; font-size: 20px; font-weight: 600; color: #fff; margin-bottom: 6px; }
-#scan { width: 100%; font-size: 24px; padding: 8px 14px; border: 3px solid #fff; border-radius: 12px; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
-#scan:focus { border-color: var(--naranja); outline: none; }
+/* Comida que toca ahora: un solo botón naranja (la decide el horario; no se toca). */
+.meals { display: flex; justify-content: center; }
+.comida { display: flex; align-items: center; gap: 1.1rem; min-width: 62%; padding: .7rem 1.6rem; border-radius: 1.1rem; background: linear-gradient(180deg, #ff9a3c, #e8650a); border: 3px solid #ffe0bd; box-shadow: 0 6px 16px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.4); }
+.comida svg { width: 3.4rem; height: auto; flex: none; }
+.comida .sep { width: 2px; align-self: stretch; background: rgba(255,255,255,.55); }
+.comida b { display: block; font-size: 2.1rem; line-height: 1.1; }
+.comida small { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.comida.off { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); box-shadow: none; }
+.comida.off b { font-size: 1.5rem; }
+.comida.off small { font-size: .95rem; line-height: 1.35; }
 
-/* La tarjeta de resultado ocupa todo el espacio que sobra y deja el contenido centrado. */
-.result { flex: 1; min-height: 0; border-radius: 20px; background: #fff; color: var(--azul-osc); border: 6px solid #fff; padding: 18px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; overflow: auto; }
+/* Menú: tarjeta crema con dos columnas. */
+.menu { border-radius: 1.1rem; padding: .8rem 1.1rem 1.1rem; color: var(--marino); background: linear-gradient(180deg, #FFF8EA, #F8E6C4); border: 3px solid #fff3d6; box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+.menu h2 { margin: 0 0 .7rem; display: flex; align-items: center; gap: .8rem; font-size: 1.75rem; font-weight: 800; text-align: center; color: var(--marino); }
+.menu h2::before, .menu h2::after { content: ""; flex: 1; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--naranja)); }
+.menu h2::after { background: linear-gradient(270deg, transparent, var(--naranja)); }
+.menu .cols { display: flex; gap: .8rem; }
+.menu .col { flex: 1; overflow: hidden; background: #fff; border: 1px solid #f2d3b0; border-radius: .8rem; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.menu .col strong { display: block; padding: .35rem .5rem; font-size: 1.15rem; color: var(--naranja-osc); background: linear-gradient(180deg, #ffe7d2, #fff2e6); }
+.menu .col span { display: block; padding: .8rem .8rem 1rem; font-size: 1.05rem; line-height: 1.35; text-transform: uppercase; font-weight: 600; }
+
+/* Campo del RUT, pregunta de la cena (solo en el desayuno) y botón. */
+#scan-form label { display: block; text-align: center; font-size: 1.1rem; font-weight: 600; color: #fff; margin: 0 1rem .5rem; }
+#scan { display: block; width: 100%; font-size: 1.4rem; padding: .7rem 1rem; border: 3px solid var(--naranja); border-radius: .9rem; background: #fff; color: #111; -webkit-user-select: text; user-select: text; box-shadow: 0 4px 10px rgba(0,0,0,.25); }
+#scan:focus { border-color: #ffb066; outline: none; }
+.cena-q { margin-top: .8rem; padding: .6rem .9rem .9rem; border-radius: 1rem; color: var(--marino); background: linear-gradient(180deg, #FFF8EA, #F8E6C4); border: 3px solid #fff3d6; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.cena-q h3 { margin: 0 0 .5rem; display: flex; align-items: center; gap: .7rem; font-size: 1.35rem; font-weight: 800; text-align: center; }
+.cena-q h3::before, .cena-q h3::after { content: ""; flex: 1; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--naranja)); }
+.cena-q h3::after { background: linear-gradient(270deg, transparent, var(--naranja)); }
+.registrar { display: block; width: 100%; margin-top: .8rem; border: 3px solid #ffe0bd; border-radius: .9rem; background: linear-gradient(180deg, #ff9a3c, #e8650a); color: #fff; font-size: 1.8rem; font-weight: 800; letter-spacing: .03rem; padding: .6rem 1rem; box-shadow: 0 6px 14px rgba(0,0,0,.3); }
+.registrar:active { transform: translateY(2px); }
+
+/* Botones de elección (No / Sí, empresa…): naranja; el elegido, verde. */
+.actions { display: flex; flex-wrap: wrap; gap: .7rem; justify-content: center; margin-top: .3rem; width: 100%; }
+.actions button { flex: 1; min-width: 9rem; font-size: 1.5rem; padding: .7rem 1rem; border-radius: .8rem; border: 3px solid #ffe0bd; background: linear-gradient(180deg, #ff9a3c, #e8650a); color: #fff; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.25); }
+.actions button.on { background: linear-gradient(180deg, #2fb866, #1b7f45); border-color: #bff0d2; }
+
+/* Resultado de pasar el carnet: aparece debajo y ocupa el espacio que sobra. */
+.result { flex: 1; min-height: 12rem; border-radius: 1.2rem; background: linear-gradient(180deg, #FFF8EA, #F8E6C4); color: var(--marino); border: .4rem solid #fff3d6; padding: 1.1rem; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: .6rem; overflow: auto; box-shadow: 0 8px 20px rgba(0,0,0,.28); }
 .result.ok { border-color: #35c46c; background: #effbf3; }
 .result.warn { border-color: var(--warn); background: #fff6e0; }
 .result.err { border-color: var(--err); background: #fdecea; color: #7a1010; }
-.result .big { margin: 0; font-size: 50px; font-weight: 800; line-height: 1.1; }
-.result .name { margin: 0; font-size: 44px; font-weight: 800; line-height: 1.1; }
-.result .line { margin: 0; font-size: 30px; }
-.result .tag { display: inline-block; font-size: 40px; font-weight: 800; padding: 6px 26px; border-radius: 12px; background: var(--ok); color: #fff; }
+.result .big { margin: 0; font-size: 2.3rem; font-weight: 800; line-height: 1.1; }
+.result .name { margin: 0; font-size: 2.1rem; font-weight: 800; line-height: 1.1; }
+.result .line { margin: 0; font-size: 1.4rem; }
+.result .sub { margin: 0; font-size: 1.2rem; color: #4a6aa0; }
+.result .tag { display: inline-block; font-size: 1.9rem; font-weight: 800; padding: .3rem 1.2rem; border-radius: .7rem; background: var(--ok); color: #fff; }
 .result .tag.hipo { background: #7a2e8e; }
-.result .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 6px; width: 100%; }
-.result .actions button { flex: 1; min-width: 200px; font-size: 30px; padding: 20px 28px; border-radius: 14px; border: 4px solid var(--azul); background: #fff; color: var(--azul); font-weight: 800; }
-.result .actions button.primary { background: var(--azul); color: #fff; }
-.result .actions button.on { background: var(--naranja); border-color: var(--naranja); color: #fff; }
-.result .dinner { width: 100%; margin-top: 8px; padding-top: 10px; border-top: 3px dashed #b9cdea; }
-.result .dinner .line { font-size: 26px; font-weight: 700; }
-.result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
-.result.idle { border-color: var(--naranja); }
+.result .dinner { width: 100%; margin-top: .4rem; padding: .7rem .8rem .9rem; border-radius: .9rem; background: #fff; border: 2px solid #f2d3b0; }
+.result .dinner .line { font-size: 1.3rem; font-weight: 800; color: var(--marino); }
+.result .dinner .nota { margin: .5rem 0 0; font-size: .95rem; color: #5b6f91; }
 
+/* En espera no hay tarjeta de resultado: solo se ve «Un momento…» mientras consulta. */
+.result.idle { flex: none; min-height: 0; background: transparent; border: 0; box-shadow: none; padding: 0; overflow: visible; }
+.result.idle:has(.hint) { display: none; }
+.result.idle .big { color: #fff; font-size: 1.6rem; }
 .result .hint { margin: 0; }
-.result .sub { margin: 0; font-size: 26px; color: #4a6aa0; }
-.f5 { margin-left: 10px; border: 0; border-radius: 10px; background: rgba(255,255,255,.22); color: #fff; font-size: 18px; font-weight: 700; padding: 8px 14px; }
-@keyframes escanear { from { transform: translateY(0); } to { transform: translateY(130px); } }
 
-.foot { text-align: center; font-size: 17px; color: #dbe8ff; line-height: 1.25; padding-top: 2px; }
-.foot strong { display: block; color: #FFC38A; font-size: 22px; }
-.foot strong:empty { display: none; }
-.foot .lema { display: block; color: #fff; font-weight: 600; }
+/* Mientras se muestra un resultado (nombre, voucher, avisos) se esconden el menú y la pregunta de la cena para que todo quepa sin bajar la pantalla. */
+#app:has(.result:not(.idle)) .menu, #app:has(.result:not(.idle)) .cena-q { display: none; }
+
+/* Pie. */
+.foot { text-align: center; font-size: 1.05rem; color: #fff; line-height: 1.3; }
+.saludo strong { display: flex; align-items: center; gap: .9rem; justify-content: center; font-size: 1.7rem; font-style: italic; margin-bottom: .6rem; }
+.saludo strong:empty { display: none; }
+.saludo strong::before, .saludo strong::after { content: ""; flex: 1; max-width: 22%; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--dorado)); }
+.saludo strong::after { background: linear-gradient(270deg, transparent, var(--dorado)); }
+.foot > span { display: block; }
+.foot .lema { color: #FFC857; font-style: italic; font-weight: 600; }
+
+@media (max-width: 760px) { .menu .cols { flex-direction: column; } }
 
 /* Voucher: rollo térmico de 80 mm. Lo mínimo posible de papel: 3 o 4 líneas, sin márgenes ni línea de corte. */
 #voucher { display: none; }
@@ -77,13 +128,3 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
   #voucher .v-main { font-weight: 800; font-size: 11pt; }
   #voucher .v-cena { font-weight: 800; font-size: 11pt; }
 }
-
-/* En espera, el protagonista es el menú del día; el cuadro blanco grande solo aparece cuando alguien pasa el carnet. */
-.result.idle { flex: none; background: transparent; border: 0; padding: 0; overflow: visible; }
-.result.idle:has(.hint) { display: none; }
-#app:has(.result.idle) .menu:not([hidden]) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 20px; }
-#app:has(.result.idle) .menu h2 { font-size: 38px; margin-bottom: 14px; }
-#app:has(.result.idle) .menu .cols { flex: 1; align-items: stretch; }
-#app:has(.result.idle) .menu .col { display: flex; flex-direction: column; justify-content: center; padding: 14px 16px; }
-#app:has(.result.idle) .menu .col strong { font-size: 30px; margin-bottom: 8px; }
-#app:has(.result.idle) .menu .col span { font-size: 34px; line-height: 1.2; }

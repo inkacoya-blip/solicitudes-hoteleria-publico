@@ -27,7 +27,9 @@
     menu: document.getElementById('menu'),
     voucher: document.getElementById('voucher'),
     fx: document.getElementById('fx'),
-    greeting: document.getElementById('greeting')
+    greeting: document.getElementById('greeting'),
+    date: document.getElementById('date'),
+    cenaq: document.getElementById('cena-q')
   };
 
   var token = null;
@@ -39,6 +41,17 @@
   var idleTimer = null;
   var pending = null; // voucher que espera que la persona elija su cena antes de imprimirse
   var themeId = null;
+  var picked = ''; // elección de cena con que se envió el carnet actual
+  var preChoice = ''; // «No / Sí» tocado antes de pasar el carnet (solo en el desayuno): Normal | Hipocalórico
+
+  /** Nombre de la instalación en el título. Hoy es Chiu-Chiu; cuando el servidor mande `titulo` para otra instalación, se usa ese. */
+  var TITULO_DEFECTO = 'Tótem Casino Chiu-Chiu';
+  function setTitulo(nombre) {
+    var text = nombre ? String(nombre) : TITULO_DEFECTO;
+    var node = document.getElementById('titulo-texto');
+    if (node && node.textContent !== text) node.textContent = text;
+    document.title = text + ' — Inka Coya Hotelería';
+  }
 
   /** Llave del tótem: viaja en el fragmento (#/t/<llave>), se borra de la barra y queda guardada en la tablet. */
   function extractToken() {
@@ -63,12 +76,14 @@
 
   /** Menú del día de la comida que toca (normal e hipocalórico). */
   function renderMenu(meal) {
-    var text = menus[meal];
+    // En el desayuno se muestra el menú de la noche (ahí se decide la cena).
+    var night = meal === 'Desayuno';
+    var text = night ? menus.Cena : menus[meal];
     els.menu.innerHTML = '';
     els.menu.hidden = !text;
     if (!text) return;
     var title = document.createElement('h2');
-    title.textContent = 'Menú del día · ' + meal;
+    title.textContent = night || meal === 'Cena' ? 'Menú de la noche' : 'Menú del día';
     els.menu.appendChild(title);
     var cols = document.createElement('div');
     cols.className = 'cols';
@@ -87,27 +102,42 @@
     els.menu.appendChild(cols);
   }
 
-  /** Las tres comidas con su horario; la que toca ahora va destacada. No son botones: la comida la decide solo el horario. */
+  var CLOCHE = '<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M20 8c-3-3 3-5 0-8M32 8c-3-3 3-5 0-8M44 8c-3-3 3-5 0-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><path d="M6 40a26 26 0 0 1 52 0z" fill="#fff"/><rect x="2" y="40" width="60" height="6" rx="3" fill="#fff"/><circle cx="32" cy="14" r="3" fill="#fff"/></svg>';
+
+  /** La comida que toca ahora, en un solo botón con su horario (no se toca: la decide el horario). Fuera de horario, muestra los tres. */
   function renderMeals() {
     renderMenu(autoMeal);
     els.meals.innerHTML = '';
-    MEALS.forEach(function (meal) {
-      var node = document.createElement('div');
-      node.textContent = meal;
-      var w = horarios && horarios[meal];
-      if (w) {
-        var small = document.createElement('small');
-        small.textContent = w.desde + '–' + w.hasta;
-        node.appendChild(small);
-      }
-      if (meal === autoMeal) node.className = 'on';
-      els.meals.appendChild(node);
+    var node = document.createElement('div');
+    if (autoMeal) {
+      node.className = 'comida';
+      var w = horarios && horarios[autoMeal];
+      node.innerHTML = CLOCHE + '<span class="sep"></span><span><b></b><small></small></span>';
+      node.querySelector('b').textContent = autoMeal;
+      node.querySelector('small').textContent = w ? w.desde + '–' + w.hasta : '';
+    } else {
+      node.className = 'comida off';
+      var lines = MEALS.map(function (meal) { var h = horarios && horarios[meal]; return h ? meal + ' ' + h.desde + '–' + h.hasta : ''; }).filter(Boolean).join(' · ');
+      node.innerHTML = '<span><b>Sin servicio ahora</b><small></small></span>';
+      node.querySelector('small').textContent = lines;
+    }
+    els.meals.appendChild(node);
+    // La pregunta de la cena solo va en el desayuno.
+    els.cenaq.hidden = autoMeal !== 'Desayuno';
+    if (els.cenaq.hidden) preChoice = '';
+    paintPreChoice();
+  }
+
+  function paintPreChoice() {
+    Array.prototype.forEach.call(els.cenaq.querySelectorAll('button'), function (button) {
+      button.className = button.getAttribute('data-op') === preChoice ? 'on' : '';
     });
   }
 
   /** Hora de 24 h de Chile («HH:MM»). */
   function tick() {
     els.clock.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' });
+    if (els.date) els.date.textContent = new Date().toLocaleDateString('es-CL', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'America/Santiago' }).replace(/[.]/g, '').split(' ').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
   }
 
   // ---------- Tema de temporada ----------
@@ -132,19 +162,20 @@
   function applyTheme() {
     var theme = currentTheme();
     var id = theme ? theme.id : '';
-    els.greeting.textContent = theme ? theme.saludo : '';
+    els.greeting.textContent = theme ? theme.saludo : 'Buen provecho';
+    document.body.setAttribute('data-tema', theme ? theme.id : '');
     if (id === themeId) return;
     themeId = id;
     els.fx.innerHTML = '';
     if (!theme) return;
-    var count = 26;
+    var count = 34;
     for (var i = 0; i < count; i++) {
       var node = document.createElement('span');
       node.className = 'p ' + theme.fx;
-      var size = theme.fx === 'nieve' ? 4 + Math.random() * 8 : 6 + Math.random() * 6;
+      var size = theme.fx === 'nieve' ? 14 + Math.random() * 20 : 6 + Math.random() * 6;
       node.style.left = (Math.random() * 98) + '%';
-      node.style.width = size + 'px';
-      node.style.height = (theme.fx === 'nieve' ? size : size * 1.6) + 'px';
+      if (theme.fx === 'nieve') { node.textContent = '\u2744'; node.style.fontSize = size + 'px'; }
+      else { node.style.width = size + 'px'; node.style.height = (size * 1.6) + 'px'; }
       node.style.animationDuration = (6 + Math.random() * 8) + 's';
       node.style.animationDelay = (-Math.random() * 12) + 's';
       if (theme.fx === 'confeti') node.style.background = CONFETI[i % CONFETI.length];
@@ -242,7 +273,7 @@
   /** Botones Normal / Hipocalórico de la cena (resalta la elección actual). */
   function dinnerButtons(e, onPick) {
     return actions(e.opciones.map(function (opcion) {
-      return btn(opcion === 'Hipocalórico' ? 'Hipocalórico' : 'Normal', e.actual === opcion ? 'on' : 'primary', function () { onPick(opcion); });
+      return btn((e.actual === opcion ? '\u2714 ' : '') + (opcion === 'Hipocalórico' ? 'Sí' : 'No'), e.actual === opcion ? 'on' : '', function () { onPick(opcion); });
     }));
   }
 
@@ -266,7 +297,7 @@
     timer = window.setTimeout(function () { done(currentChoice()); }, DINNER_AUTO_MS);
     var box = document.createElement('div');
     box.className = 'dinner';
-    box.appendChild(p('line', '¿Cómo quieres tu CENA de hoy?'));
+    box.appendChild(p('line', '¿Tu cena requiere hipocalórico?'));
     box.appendChild(dinnerButtons(e, function (opcion) {
       if (finished) return;
       post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion })
@@ -278,14 +309,24 @@
   }
 
   function showVoucherDone(v, base) {
-    if (v.comida === 'Desayuno' && v.eleccion && v.eleccion.opciones) { offerDinnerThenPrint(v, base); return; }
+    var e = v.comida === 'Desayuno' && v.eleccion && v.eleccion.opciones ? v.eleccion : null;
+    // Si tocó No / Sí antes de pasar el carnet y le corresponde elegir, se usa esa elección y no se le pregunta de nuevo.
+    if (e && picked && e.opciones.indexOf(picked) >= 0) {
+      var chosen = picked;
+      var fallback = e.actual || (v.cena && v.cena.opcion) || 'Normal';
+      post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: chosen })
+        .then(function (r) { finishVoucher(v, r && r.ok ? r.opcion : fallback); })
+        .catch(function () { finishVoucher(v, fallback); });
+      return;
+    }
+    if (e) { offerDinnerThenPrint(v, base); return; }
     finishVoucher(v, v.cena && v.cena.opcion);
   }
 
   function showChoose(v, base) {
     var nodes = [p('name', v.nombre), p('line', 'Figura en más de una empresa. ¿Cuál es?')];
     nodes.push(actions(v.escoger.map(function (o) {
-      return btn(o.etiqueta || ('Contrato ' + o.contratoId), 'primary', function () {
+      return btn(o.etiqueta || ('Contrato ' + o.contratoId), '', function () {
         send({ codigo: base.codigo, contratoId: o.contratoId });
       });
     })));
@@ -304,7 +345,7 @@
     if (e) {
       var box = document.createElement('div');
       box.className = 'dinner';
-      box.appendChild(p('line', (e.actual ? 'Tu cena de hoy: ' + e.actual + '. ¿Quieres cambiarla?' : '¿Cómo quieres tu CENA de hoy?')));
+      box.appendChild(p('line', (e.actual ? 'Tu cena de hoy: ' + e.actual + '. ¿Quieres cambiarla?' : '¿Tu cena requiere hipocalórico?')));
       box.appendChild(dinnerButtons(e, function (opcion) {
         post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion }).then(function (r) {
           if (r.ok) show('ok', [p('name', v.nombre), p('big', 'Cena ' + r.opcion + ' registrada')], DONE_MS);
@@ -325,6 +366,9 @@
     if (pending) pending.flush();
     busy = true;
     // La comida NO se manda: la decide el servidor solo por la hora y el horario de la empresa.
+    picked = preChoice;
+    preChoice = '';
+    paintPreChoice();
     var body = { token: token, codigo: extra.codigo };
     if (extra.contratoId) body.contratoId = extra.contratoId;
     show('idle', [p('big', 'Un momento…')], 0);
@@ -349,6 +393,13 @@
     send({ codigo: code });
   }
 
+  els.cenaq.addEventListener('click', function (event) {
+    var button = event.target.closest('button');
+    if (!button) return;
+    preChoice = button.getAttribute('data-op');
+    paintPreChoice();
+    focusScan();
+  });
   els.form.addEventListener('submit', function (event) { event.preventDefault(); submitScan(); });
   // Si la pistola no manda Enter al final, el QR (enlace largo) se envía solo tras una breve pausa.
   els.scan.addEventListener('input', function () {
@@ -362,7 +413,7 @@
   function refreshMeal() {
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
-      if (info.ok) { autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
+      if (info.ok) { setTitulo(info.titulo); autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
       else if (info.invalido) showError('Este tótem no está autorizado. Abre el enlace que entrega el administrador.');
     }).catch(function () { /* se reintenta en un minuto */ });
   }
