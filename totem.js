@@ -8,16 +8,6 @@
   var CHOOSE_MS = 25000;
   var DINNER_WAIT_MS = 30000; // si no elige su cena en 30 s, vuelve al inicio sin imprimir ni registrar nada
 
-  /**
-   * Temas de temporada. Para agregar una fiesta basta una línea: desde/hasta como MM-DD (si «hasta» es menor que «desde»,
-   * cruza el fin de año), saludo que se muestra abajo y efecto (nieve | confeti).
-   */
-  var THEMES = [
-    { id: 'navidad', desde: '12-01', hasta: '12-26', saludo: 'Feliz Navidad', fx: 'nieve' },
-    { id: 'ano-nuevo', desde: '12-27', hasta: '01-07', saludo: 'Feliz Año Nuevo', fx: 'confeti' }
-  ];
-  var CONFETI = ['#FFC107', '#FF7A1A', '#ffffff', '#ffd966'];
-
   var els = {
     clock: document.getElementById('clock'),
     meals: document.getElementById('meals'),
@@ -28,6 +18,7 @@
     voucher: document.getElementById('voucher'),
     fx: document.getElementById('fx'),
     greeting: document.getElementById('greeting'),
+    orna: document.getElementById('orna'),
     date: document.getElementById('date'),
     cenaq: document.getElementById('cena-q')
   };
@@ -141,46 +132,19 @@
   }
 
   // ---------- Tema de temporada ----------
-
-  function chileMonthDay() {
-    var parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-    var m = {};
-    parts.forEach(function (part) { m[part.type] = part.value; });
-    return m.month + '-' + m.day;
-  }
-
-  function currentTheme() {
-    var md = chileMonthDay();
-    for (var i = 0; i < THEMES.length; i++) {
-      var t = THEMES[i];
-      var inside = t.desde <= t.hasta ? (md >= t.desde && md <= t.hasta) : (md >= t.desde || md <= t.hasta);
-      if (inside) return t;
-    }
-    return null;
-  }
+  // Las fiestas (fechas, frases, adornos y efectos) viven en totem-temas.js.
 
   function applyTheme() {
-    var theme = currentTheme();
+    var TT = window.TotemTemas;
+    var theme = TT ? TT.actual() : null;
     var id = theme ? theme.id : '';
-    els.greeting.textContent = theme ? theme.saludo : 'Buen provecho';
-    document.body.setAttribute('data-tema', theme ? theme.id : '');
+    var frase = theme ? TT.frase(theme) : 'Buen provecho';
+    els.greeting.textContent = frase;
+    els.greeting.setAttribute('data-largo', frase.length > 26 ? '1' : '');
+    document.body.setAttribute('data-tema', id);
     if (id === themeId) return;
     themeId = id;
-    els.fx.innerHTML = '';
-    if (!theme) return;
-    var count = 34;
-    for (var i = 0; i < count; i++) {
-      var node = document.createElement('span');
-      node.className = 'p ' + theme.fx;
-      var size = theme.fx === 'nieve' ? 14 + Math.random() * 20 : 6 + Math.random() * 6;
-      node.style.left = (Math.random() * 98) + '%';
-      if (theme.fx === 'nieve') { node.textContent = '\u2744'; node.style.fontSize = size + 'px'; }
-      else { node.style.width = size + 'px'; node.style.height = (size * 1.6) + 'px'; }
-      node.style.animationDuration = (6 + Math.random() * 8) + 's';
-      node.style.animationDelay = (-Math.random() * 12) + 's';
-      if (theme.fx === 'confeti') node.style.background = CONFETI[i % CONFETI.length];
-      els.fx.appendChild(node);
-    }
+    if (TT) TT.montar(theme, els.fx, els.orna);
   }
 
   // ---------- Pantallas ----------

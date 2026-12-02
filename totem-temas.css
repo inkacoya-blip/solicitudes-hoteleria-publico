@@ -1,0 +1,100 @@
+/* Temas de temporada del tótem: adornos junto al logo y efectos de fondo. Solo movimiento por transform/opacity (liviano para la tablet). */
+
+/* ---- Adorno junto al logo ---- */
+.orna { position: absolute; pointer-events: none; z-index: 2; }
+.orna svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.logo { position: relative; z-index: 1; }
+/* Todos los gorritos van en la misma posicion que el gorro de Santa (.gorro en totem.css). */
+.orna[class*="orn-"] { top: 1.1rem; left: -3.3rem; width: 7.4rem; transform: rotate(-22deg); transform-origin: 60% 80%; }
+
+/* ---- Frase del pie: las largas bajan de tamaño ---- */
+.saludo strong[data-largo="1"] { font-size: 1.2rem; }
+
+/* ---- Efectos de fondo ---- */
+@keyframes ondear { from { transform: rotate(-5deg) skewX(-4deg); } to { transform: rotate(5deg) skewX(4deg); } }
+@keyframes parpadeo { from { opacity: .78; transform: scale(1, 1); } to { opacity: 1; transform: scale(1.1, 1.18); } }
+@keyframes brillo { from { opacity: .7; } to { opacity: 1; } }
+@keyframes titilar { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(25deg); } }
+@keyframes caerMece { 0% { transform: translate3d(0, -30px, 0) rotate(-20deg); } 25% { transform: translate3d(34px, 28vh, 0) rotate(25deg); } 50% { transform: translate3d(-12px, 56vh, 0) rotate(-25deg); } 75% { transform: translate3d(32px, 84vh, 0) rotate(20deg); } 100% { transform: translate3d(0, 112vh, 0) rotate(-20deg); } }
+@keyframes olear { to { transform: translate3d(-50%, 0, 0); } }
+@keyframes amanecer { from { transform: translate3d(0, 24%, 0); } to { transform: translate3d(0, -4%, 0); } }
+@keyframes volar { 0% { transform: translate3d(-12vw, 0, 0); } 25% { transform: translate3d(28vw, -34px, 0); } 50% { transform: translate3d(58vw, 22px, 0); } 75% { transform: translate3d(86vw, -22px, 0); } 100% { transform: translate3d(118vw, 0, 0); } }
+@keyframes aletear { from { transform: scaleY(1); } to { transform: scaleY(.45); } }
+
+#fx .serp { animation-name: caerGira; border-radius: 3px; opacity: .92; }
+#fx .hoja { width: 15px; height: 24px; background: linear-gradient(135deg, #A8C86B, #6E9540); border-radius: 0 100% 0 100%; animation-name: caerMece; }
+#fx .fx-estrella { position: absolute; color: #FFD54F; text-shadow: 0 0 10px rgba(255,213,79,.9); animation: titilar ease-in-out infinite; line-height: 1; }
+
+#fx .fx-ola { position: absolute; left: 0; bottom: 0; width: 200%; background-repeat: repeat-x; background-size: 50% 100%; will-change: transform; animation: olear linear infinite; }
+#fx .fx-ola.atras { height: 26vh; opacity: .55; animation-duration: 16s; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 200' preserveAspectRatio='none'%3E%3Cpath d='M0 80 C100 20 200 20 300 80 C400 140 500 140 600 80 L600 200 L0 200 Z' fill='%2370B8FF'/%3E%3C/svg%3E"); }
+#fx .fx-ola.frente { height: 17vh; opacity: .75; animation-duration: 10s; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 200' preserveAspectRatio='none'%3E%3Cpath d='M0 90 C100 140 200 140 300 90 C400 40 500 40 600 90 L600 200 L0 200 Z' fill='%2342A0F0'/%3E%3Cpath d='M0 90 C100 140 200 140 300 90 C400 40 500 40 600 90' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='5'/%3E%3C/svg%3E"); }
+
+body[data-tema="pueblos-indigenas"] .foot { text-shadow: 0 1px 3px rgba(0,25,80,.95), 0 0 8px rgba(0,25,80,.7); }
+#fx .fx-sol { position: absolute; left: 50%; bottom: -30vh; width: 56vh; height: 56vh; margin-left: -28vh; opacity: .8; border-radius: 50%; background: radial-gradient(circle, #FFF3B0 0%, #FFD25A 28%, rgba(255,166,60,.55) 52%, rgba(255,140,60,0) 70%); animation: amanecer 12s ease-in-out infinite alternate; }
+
+#fx .fx-cinta { position: absolute; top: -2vh; transform-origin: 50% 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 94%, 0 100%); opacity: .9; animation: ondear ease-in-out infinite alternate; }
+
+#fx .fx-vela { position: absolute; width: 12px; height: 38px; border-radius: 3px; background: linear-gradient(90deg, #FFF3DC, #F1DDB4); }
+#fx .fx-vela .llamita { position: absolute; left: 50%; top: -17px; width: 11px; height: 19px; margin-left: -5.5px; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: radial-gradient(#FFF6C8 20%, #FFB300 62%, #FF8F00); box-shadow: 0 0 26px 12px rgba(255,190,80,.42); transform-origin: 50% 100%; animation: parpadeo ease-in-out infinite alternate; }
+
+#fx .fx-banderas { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-around; padding: 10px 1% 0; }
+#fx .fx-banderas::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 3px; background: rgba(255,255,255,.7); }
+#fx .bandera { width: 8vw; max-width: 74px; transform-origin: 50% 0; animation: ondear ease-in-out infinite alternate; filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+#fx .bandera svg { display: block; width: 100%; height: auto; }
+
+#fx .fx-murci { position: absolute; left: 0; will-change: transform; animation: volar linear infinite; }
+#fx .fx-murci svg { display: block; width: 100%; height: auto; }
+#fx .fx-murci .ala { transform-origin: 50% 70%; animation: aletear .32s ease-in-out infinite alternate; }
+
+/* ---- Mas cosas que caen o suben ---- */
+@keyframes subir { to { transform: translate3d(26px, -115vh, 0); } }
+#fx .p.dorada { color: #FFD54F; text-shadow: 0 0 8px rgba(255,213,79,.9); }
+#fx .petalo { background: radial-gradient(#fff, #F3E3EC); border-radius: 100% 0 100% 0; animation-name: caerMece; opacity: .85; }
+#fx .petalo.rosa { background: radial-gradient(#FFF, #F48FB1); }
+#fx .chispa { border-radius: 50%; background: #FFE082; box-shadow: 0 0 10px 3px rgba(255,200,80,.8); opacity: .9; }
+#fx .burbuja { position: absolute; bottom: -30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%); will-change: transform; animation: subir linear infinite; }
+#fx .fx-tela.izq { left: 0; }
+#fx .fx-tela.der { right: 0; transform: scaleX(-1); }
+#fx .fx-tela svg { display: block; width: 100%; height: auto; }
+
+/* ---- v2: fuegos artificiales, rayos, palomas, velero, engranajes, volantines, aranas ---- */
+@keyframes estallar { 0% { transform: rotate(var(--a)) translateX(0) scale(1); opacity: 1; } 35% { opacity: 1; } 50% { transform: rotate(var(--a)) translateX(var(--r)) scale(.7); opacity: 0; } 100% { transform: rotate(var(--a)) translateX(var(--r)) scale(.7); opacity: 0; } }
+#fx .fx-fuego { position: absolute; width: 0; height: 0; }
+#fx .fx-fuego i { position: absolute; left: -4.5px; top: -4.5px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px 3px var(--c); opacity: 0; animation: estallar ease-out infinite; }
+
+#fx .fx-rayos { position: absolute; top: 0; left: 0; right: 0; height: 72vh; background: repeating-conic-gradient(from 170deg at 50% -8%, rgba(255,246,200,0) 0deg, rgba(255,246,200,.24) 4deg, rgba(255,246,200,0) 8deg, rgba(255,246,200,0) 13deg); -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); animation: brillo 5s ease-in-out infinite alternate; }
+#fx .fx-rayos.dorado { background: repeating-conic-gradient(from 170deg at 50% -8%, rgba(255,205,90,0) 0deg, rgba(255,205,90,.3) 4deg, rgba(255,205,90,0) 8deg, rgba(255,205,90,0) 13deg); }
+
+#fx .fx-murci.paloma svg, #fx .fx-murci.gaviota svg { filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+#fx .fx-murci.cuco svg { filter: drop-shadow(0 0 6px rgba(255,50,50,.55)); }
+
+#fx .fx-peligro { position: absolute; top: 0; left: 0; right: 0; height: 14px; background: repeating-linear-gradient(-45deg, #FFC107 0 16px, #1B1B1B 16px 32px); opacity: .92; }
+@keyframes girar { to { transform: rotate(360deg); } }
+#fx .fx-engr { position: absolute; opacity: .27; animation: girar linear infinite; }
+#fx .fx-engr svg { display: block; width: 100%; height: auto; }
+#fx .p.naranja, #fx .chispa.naranja { background: #FF9800; box-shadow: 0 0 9px 3px rgba(255,152,0,.85); }
+
+@keyframes navegar { from { transform: translate3d(-34vw, 0, 0); } to { transform: translate3d(118vw, 0, 0); } }
+@keyframes cabecear { from { transform: rotate(-2deg) translateY(0); } to { transform: rotate(2deg) translateY(4px); } }
+#fx .fx-barco { position: absolute; left: 0; top: 14.5vh; width: 19vw; max-width: 230px; will-change: transform; animation: navegar 46s linear infinite; }
+#fx .fx-barco svg { display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: cabecear 3.2s ease-in-out infinite alternate; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+#fx .fx-barco .banderin { transform-box: fill-box; transform-origin: 0 50%; animation: ondear 1.4s ease-in-out infinite alternate; }
+
+#fx .fx-banderas.wiphalas .bandera { width: 7vw; max-width: 64px; }
+#fx .fx-banderas.wiphalas::before { background: rgba(255,224,130,.8); }
+
+@keyframes flotarV { from { transform: translate3d(-16px, 0, 0) rotate(-9deg); } to { transform: translate3d(16px, -20px, 0) rotate(9deg); } }
+#fx .fx-volantin { position: absolute; transform-origin: 50% 0; animation: flotarV ease-in-out infinite alternate; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+#fx .fx-volantin svg { display: block; width: 100%; height: auto; }
+
+#fx .fx-tela { position: absolute; top: 0; width: 30vw; max-width: 250px; opacity: .9; }
+#fx .fx-tela.izq { left: 0; }
+#fx .fx-tela.der { right: 0; transform: scaleX(-1); }
+#fx .fx-tela svg { display: block; width: 100%; height: auto; }
+@keyframes descolgar { from { height: 15vh; } to { height: 22vh; } }
+#fx .fx-arana { position: absolute; top: 0; width: 46px; height: 15vh; animation: descolgar ease-in-out infinite alternate; }
+#fx .fx-arana .hilo { position: absolute; left: 50%; top: 0; bottom: 14px; width: 1.6px; margin-left: -.8px; background: rgba(255,255,255,.75); }
+#fx .fx-arana .cuerpo { position: absolute; left: 0; bottom: 0; width: 100%; }
+#fx .fx-arana .cuerpo svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 0 4px rgba(255,255,255,.35)); }
+#fx .fx-luna { position: absolute; top: 15vh; right: 3%; width: 15vw; max-width: 170px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 34%, #FFFBE0 0%, #FFE9A6 55%, #F2C766 100%); box-shadow: 0 0 40px 14px rgba(255,226,150,.35); opacity: .92; }
+#fx .fx-luna::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 30% 40%, rgba(180,140,60,.25) 0 7%, transparent 8%), radial-gradient(circle at 62% 28%, rgba(180,140,60,.2) 0 5%, transparent 6%), radial-gradient(circle at 58% 66%, rgba(180,140,60,.25) 0 9%, transparent 10%); }
