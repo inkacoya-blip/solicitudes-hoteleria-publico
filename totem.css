@@ -32,7 +32,7 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .menu .col span { font-size: 19px; text-transform: uppercase; }
 @media (max-width: 760px) { #app { padding: 8px 10px; } .top h1 { font-size: 24px; } .clock { font-size: 26px; } .meals div { font-size: 19px; } .meals div small { font-size: 13px; } #scan { font-size: 24px; } .result .big { font-size: 36px; } .result .name { font-size: 32px; } .menu .cols { flex-direction: column; } }
 
-#scan-form label { display: block; font-size: 15px; color: #dbe8ff; margin-bottom: 4px; }
+#scan-form label { display: block; font-size: 20px; font-weight: 600; color: #fff; margin-bottom: 6px; }
 #scan { width: 100%; font-size: 24px; padding: 8px 14px; border: 3px solid #fff; border-radius: 12px; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
 #scan:focus { border-color: var(--naranja); outline: none; }
 
@@ -80,7 +80,7 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 
 /* En espera, el protagonista es el menú del día; el cuadro blanco grande solo aparece cuando alguien pasa el carnet. */
 .result.idle { flex: none; background: transparent; border: 0; padding: 0; overflow: visible; }
-.result.idle .hint { color: #dbe8ff; font-size: 20px; }
+.result.idle:has(.hint) { display: none; }
 #app:has(.result.idle) .menu:not([hidden]) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 20px; }
 #app:has(.result.idle) .menu h2 { font-size: 38px; margin-bottom: 14px; }
 #app:has(.result.idle) .menu .cols { flex: 1; align-items: stretch; }

@@ -19,13 +19,13 @@
     </header>
     <nav class="meals" id="meals" aria-label="Horario de comidas"></nav>
     <section id="menu" class="menu" hidden></section>
+    <form id="scan-form" autocomplete="off">
+      <label for="scan">RUT (escanea el carnet o escríbelo y presiona Enter):</label>
+      <input id="scan" name="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus placeholder="Ej: 12345678-9">
+    </form>
     <section id="result" class="result idle" aria-live="polite">
       <p class="hint">Pasa el carnet por el lector</p>
     </section>
-    <form id="scan-form" autocomplete="off">
-      <label for="scan">¿No lee el carnet? Escribe el RUT y presiona Enter</label>
-      <input id="scan" name="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
-    </form>
     <footer class="foot">
       <strong id="greeting"></strong>
       <span>Una empresa perteneciente al holding Inka Coya</span>
