@@ -27,7 +27,8 @@
     menu: document.getElementById('menu'),
     voucher: document.getElementById('voucher'),
     fx: document.getElementById('fx'),
-    greeting: document.getElementById('greeting')
+    greeting: document.getElementById('greeting'),
+    orna: document.getElementById('orna')
   };
 
   var token = null;
@@ -132,6 +133,18 @@
   }
 
   function applyTheme() {
+    // Las 11 fiestas (fechas, frases, adornos y efectos) viven en totem-temas.js; si no cargó, quedan Navidad y Año Nuevo de arriba.
+    var TT = window.TotemTemas;
+    if (TT) {
+      var fiesta = TT.actual();
+      var fid = fiesta ? fiesta.id : '';
+      els.greeting.textContent = fiesta ? TT.frase(fiesta) : '';
+      document.body.setAttribute('data-tema', fid);
+      if (fid === themeId) return;
+      themeId = fid;
+      TT.montar(fiesta, els.fx, els.orna);
+      return;
+    }
     var theme = currentTheme();
     var id = theme ? theme.id : '';
     els.greeting.textContent = theme ? theme.saludo : '';

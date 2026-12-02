@@ -7,12 +7,27 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Tótem de comidas — Inka Coya Hotelería</title>
   <link rel="stylesheet" href="totem.css">
+  <link rel="stylesheet" href="totem-temas.css">
 </head>
 <body>
   <div id="fx" aria-hidden="true"></div>
   <main id="app">
     <header class="top">
-      <img class="logo" src="assets/logo-inka-coya.png" alt="Inka Coya Hotelería">
+      <div class="brand" style="position:relative;display:inline-block">
+        <img class="logo" src="assets/logo-inka-coya.png" alt="Inka Coya Hotelería">
+        <svg class="gorro" viewBox="0 0 230 165" aria-hidden="true">
+          <defs>
+            <radialGradient id="g-rojo" cx="60%" cy="35%" r="75%"><stop offset="0" stop-color="#F0403A"/><stop offset=".6" stop-color="#D32626"/><stop offset="1" stop-color="#A81818"/></radialGradient>
+            <linearGradient id="g-piel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#E4E8EE"/></linearGradient>
+            <radialGradient id="g-pompon" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#D9DEE6"/></radialGradient>
+          </defs>
+          <path d="M46 124 C 50 84 72 14 140 8 C 188 8 214 48 220 98 L 92 138 C 72 136 56 132 46 124 Z" fill="url(#g-rojo)"/>
+          <path d="M82 58 C 98 26 124 16 150 16 C 120 26 100 46 90 92 Z" fill="#ffffff" fill-opacity=".14"/>
+          <g transform="rotate(-15 152 118)"><rect x="70" y="98" width="170" height="40" rx="20" fill="url(#g-piel)"/></g>
+          <circle cx="42" cy="128" r="23" fill="url(#g-pompon)"/>
+        </svg>
+        <div id="orna" class="orna" aria-hidden="true"></div>
+      </div>
       <h1>Tótem de comidas</h1>
       <div class="clock" id="clock" aria-live="off"></div>
     </header>
@@ -32,6 +47,7 @@
     </footer>
   </main>
   <div id="voucher" aria-hidden="true"></div>
+  <script src="totem-temas.js"></script>
   <script src="totem.js"></script>
 </body>
 </html>

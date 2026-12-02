@@ -98,3 +98,7 @@ body[data-tema="pueblos-indigenas"] .foot { text-shadow: 0 1px 3px rgba(0,25,80,
 #fx .fx-arana .cuerpo svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 0 4px rgba(255,255,255,.35)); }
 #fx .fx-luna { position: absolute; top: 15vh; right: 3%; width: 15vw; max-width: 170px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 34%, #FFFBE0 0%, #FFE9A6 55%, #F2C766 100%); box-shadow: 0 0 40px 14px rgba(255,226,150,.35); opacity: .92; }
 #fx .fx-luna::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 30% 40%, rgba(180,140,60,.25) 0 7%, transparent 8%), radial-gradient(circle at 62% 28%, rgba(180,140,60,.2) 0 5%, transparent 6%), radial-gradient(circle at 58% 66%, rgba(180,140,60,.25) 0 9%, transparent 10%); }
+
+/* Gorro de Navidad sobre el logo (se muestra solo con el tema navidad). */
+.gorro { display: none; position: absolute; top: 1.1rem; left: -3.3rem; width: 7.4rem; height: auto; transform: rotate(-22deg); transform-origin: 60% 80%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+[data-tema="navidad"] .gorro { display: block; }
