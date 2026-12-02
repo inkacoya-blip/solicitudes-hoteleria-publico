@@ -69,7 +69,7 @@
     els.menu.hidden = !text;
     if (!text) return;
     var title = document.createElement('h2');
-    title.textContent = 'Menú del día · ' + meal;
+    title.textContent = meal === 'Cena' ? 'Menú de la cena de hoy' : 'Menú del día · ' + meal;
     els.menu.appendChild(title);
     var cols = document.createElement('div');
     cols.className = 'cols';
@@ -90,7 +90,8 @@
 
   /** Las tres comidas con su horario; la que toca ahora va destacada. No son botones: la comida la decide solo el horario. */
   function renderMeals() {
-    renderMenu(autoMeal);
+    // El menú solo se muestra en el desayuno, y es el de la CENA: para que elijan su cena (normal o hipocalórica). En almuerzo y cena no se muestra.
+    renderMenu(autoMeal === 'Desayuno' ? 'Cena' : '');
     els.meals.innerHTML = '';
     MEALS.forEach(function (meal) {
       var node = document.createElement('div');
@@ -249,7 +250,8 @@
     var extra = v.opcion === 'Hipocalórico' ? ' · HIPOCALÓRICO' : v.opcion === 'Reforzado' ? ' · REFORZADO' : (v.puedeHipo ? ' · NORMAL' : '');
     row('v-name', v.nombre);
     row('v-sub', v.empresa + ' · ' + v.rut);
-    row('v-main', v.comida.toUpperCase() + extra + '  ' + stampHora(v.fechaHora) + '  ' + stampFecha(v.fechaHora));
+    row('v-main', v.comida.toUpperCase() + extra);
+    row('v-fecha', stampHora(v.fechaHora) + '  ' + stampFecha(v.fechaHora));
     if (v.comida === 'Desayuno' && cenaOpcion) row('v-cena', 'CENA: ' + cenaOpcion.toUpperCase());
     window.print();
   }
