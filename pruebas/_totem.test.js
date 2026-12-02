@@ -237,8 +237,26 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(v.comida, 'Desayuno');
   assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
   assert.strictEqual(v.eleccion.comida, 'Cena');
-  // Una empresa sin cena hipocalórica no ofrece la elección.
-  assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).eleccion, undefined);
+  // Primero pide la cena: todavía no registra el desayuno ni la cena (si se va sin elegir, no queda nada).
+  assert.strictEqual(v.pideCena, true);
+  assert.strictEqual(db.vouchers.length, 0);
+  assert.strictEqual(db.choices.length, 0);
+  // Elige «Cena hipocalórica»: recién ahí se guarda la cena y se registra el desayuno, con la cena escrita.
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Hipocalórico' });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.pideCena, undefined);
+  assert.deepStrictEqual(v.cena, { opcion: 'Hipocalórico' });
+  assert.strictEqual(db.vouchers.length, 1);
+  assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
+  db.choices.length = 0;
+  db.vouchers.length = 0;
+  // Una empresa sin cena hipocalórica no ofrece la elección: el desayuno sale directo.
+  v = await totem.vale({ token: KEY, codigo: QR_2024 });
+  assert.strictEqual(v.eleccion, undefined);
+  assert.strictEqual(v.pideCena, undefined);
+  assert.strictEqual(db.vouchers.length, 1);
+  db.vouchers.length = 0;
   // Elige: queda guardada con canal «Tótem».
   let e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
   assert.strictEqual(e.ok, true);
@@ -253,6 +271,7 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.choices.length, 1);
   assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
   // Si pasa otra vez (ya retiró el desayuno), se le ofrece cambiar y se muestra lo que tiene.
+  await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Normal' });
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.ok(v.duplicado);
   assert.strictEqual(v.eleccion.actual, 'Normal');

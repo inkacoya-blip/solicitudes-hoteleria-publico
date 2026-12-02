@@ -55,6 +55,16 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
 .result.idle .big { color: #7f9bc9; }
 
+/* Desayuno: elegir la cena. Sobrio, como el aviso de fuera de horario: blanco, borde fino, letras chicas, botones de contorno. */
+.result.choose { background: #fff; border: 3px solid #d6e2f5; color: var(--azul-osc); gap: 4px; }
+.result.choose .name { font-size: 30px; font-weight: 600; letter-spacing: .3px; }
+.result.choose .line { font-size: 20px; color: #4a5a75; }
+.result.choose .dinner { max-width: 640px; margin-top: 14px; padding-top: 16px; border-top: 1px solid #e3ebf7; }
+.result.choose .dinner .line { font-size: 24px; font-weight: 600; color: var(--azul-osc); }
+.result.choose .actions button, .result.choose .actions button.primary { flex: 0 1 auto; min-width: 230px; font-size: 24px; font-weight: 600; padding: 14px 24px; border: 2px solid var(--azul); border-radius: 10px; background: #fff; color: var(--azul); }
+.result.choose .actions button:active { background: var(--azul); color: #fff; }
+.result.choose .dinner .nota { font-size: 16px; color: #7a879c; margin-top: 12px; }
+
 .foot { text-align: center; font-size: 17px; color: #dbe8ff; line-height: 1.25; padding-top: 2px; }
 .foot strong { display: block; color: #FFC38A; font-size: 22px; }
 .foot strong:empty { display: none; }
