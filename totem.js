@@ -123,7 +123,8 @@
     els.meals.appendChild(node);
     // La pregunta de la cena solo va en el desayuno.
     els.cenaq.hidden = autoMeal !== 'Desayuno';
-    if (els.cenaq.hidden) preChoice = '';
+    // Si no toca nada, la cena es Normal: «No» queda marcado de entrada.
+    preChoice = els.cenaq.hidden ? '' : (preChoice || 'Normal');
     paintPreChoice();
   }
 
@@ -364,9 +365,9 @@
     if (busy) return;
     busy = true;
     // La comida NO se manda: la decide el servidor solo por la hora y el horario de la empresa.
-    // «No / Sí» tocado antes de pasar el carnet (solo desayuno): viaja con el carnet; el servidor lo usa solo si le corresponde elegir.
+    // «No / Sí» tocado antes de pasar el carnet (solo desayuno; si no toca nada, Normal): viaja con el carnet; el servidor lo usa solo si le corresponde elegir.
     var cena = extra.cena || preChoice;
-    preChoice = '';
+    preChoice = autoMeal === 'Desayuno' ? 'Normal' : '';
     paintPreChoice();
     var body = { token: token, codigo: extra.codigo };
     if (extra.contratoId) body.contratoId = extra.contratoId;
