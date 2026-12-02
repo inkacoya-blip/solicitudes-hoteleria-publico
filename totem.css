@@ -24,7 +24,7 @@ body::after { bottom: 0; height: 15vh; background-image: url("data:image/svg+xml
 @keyframes caer { to { transform: translate3d(24px, 110vh, 0); } }
 @keyframes caerGira { to { transform: translate3d(-30px, 110vh, 0) rotate(540deg); } }
 
-#app { position: relative; z-index: 1; min-height: 100vh; max-width: 960px; margin: 0 auto; padding: 1.2rem 1.4rem .8rem; display: flex; flex-direction: column; justify-content: flex-start; gap: .9rem; }
+#app { position: relative; z-index: 1; min-height: 100vh; max-width: 42rem; margin: 0 auto; padding: 1.2rem 1.4rem .8rem; display: flex; flex-direction: column; justify-content: flex-start; gap: .9rem; }
 #app > .titulo, #app > .foot { margin-top: auto; }
 #app > .meals, #app > .menu, #app > #scan-form { margin-top: 1.1rem; }
 
