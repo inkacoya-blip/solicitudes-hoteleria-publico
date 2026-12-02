@@ -186,18 +186,24 @@
     return box;
   }
 
-  /** Pantalla en espera: lo más importante. Carnet dibujado con una línea de escaneo que se mueve. */
+  /** Pantalla en espera: reverso del carnet (gris claro) con el QR marcado y una flecha al lector, sobre el azul. */
   function showIdle() {
     if (cerradoHasta) { showClosed(cerradoHasta, 0); return; }
     var icon = document.createElement('div');
     icon.className = 'scanicon';
-    icon.innerHTML = '<svg viewBox="0 0 240 150" width="240" height="150" aria-hidden="true">' +
-      '<rect x="6" y="6" width="228" height="138" rx="16" fill="#fff" stroke="#0A58CA" stroke-width="7"/>' +
-      '<circle cx="62" cy="62" r="22" fill="#0A58CA"/><path d="M26 118c4-22 18-30 36-30s32 8 36 30z" fill="#0A58CA"/>' +
-      '<rect x="116" y="38" width="86" height="10" rx="5" fill="#9fc0f2"/><rect x="116" y="58" width="64" height="10" rx="5" fill="#9fc0f2"/>' +
-      '<rect x="168" y="86" width="40" height="40" rx="4" fill="#FF7A1A"/><rect x="176" y="94" width="10" height="10" fill="#fff"/><rect x="190" y="94" width="10" height="10" fill="#fff"/><rect x="176" y="108" width="10" height="10" fill="#fff"/>' +
-      '<rect class="scanline" x="6" y="6" width="228" height="8" rx="4" fill="#FF7A1A"/></svg>';
-    show('idle', [icon, p('big', 'Escanea tu carnet'), p('sub', 'Acerca el código QR de tu carnet al lector')], 0);
+    icon.innerHTML = '<svg viewBox="0 0 260 230" width="260" height="230" aria-hidden="true">' +
+      '<rect x="20" y="8" width="220" height="138" rx="12" fill="#E9EDF2" stroke="#fff" stroke-width="1.5"/>' +
+      '<rect x="38" y="70" width="28" height="22" rx="4" fill="none" stroke="#9AA6B5" stroke-width="1.5"/>' +
+      '<rect x="38" y="112" width="184" height="4" rx="2" fill="#C3CBD6"/><rect x="38" y="121" width="184" height="4" rx="2" fill="#C3CBD6"/><rect x="38" y="130" width="150" height="4" rx="2" fill="#C3CBD6"/>' +
+      '<rect x="94" y="18" width="70" height="70" rx="6" fill="#fff" stroke="#FF7A1A" stroke-width="3"/>' +
+      '<g fill="#083D8F"><rect x="103" y="27" width="16" height="16" rx="2"/><rect x="139" y="27" width="16" height="16" rx="2"/><rect x="103" y="63" width="16" height="16" rx="2"/>' +
+      '<rect x="125" y="29" width="5" height="5"/><rect x="125" y="40" width="5" height="5"/><rect x="132" y="48" width="5" height="5"/><rect x="105" y="50" width="5" height="5"/><rect x="114" y="50" width="5" height="5"/><rect x="125" y="55" width="5" height="5"/>' +
+      '<rect x="141" y="52" width="5" height="5"/><rect x="150" y="48" width="5" height="5"/><rect x="128" y="66" width="5" height="5"/><rect x="139" y="63" width="5" height="5"/><rect x="148" y="70" width="5" height="5"/><rect x="132" y="75" width="5" height="5"/></g>' +
+      '<g fill="#fff"><rect x="107" y="31" width="8" height="8"/><rect x="143" y="31" width="8" height="8"/><rect x="107" y="67" width="8" height="8"/></g>' +
+      '<path d="M129 96 V182" stroke="#FF7A1A" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 7"/>' +
+      '<path d="M121 176 L129 186 L137 176" fill="none" stroke="#FF7A1A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="89" y="194" width="80" height="22" rx="6" fill="none" stroke="#fff" stroke-width="2"/><rect x="104" y="203" width="50" height="4" rx="2" fill="#FF7A1A"/></svg>';
+    show('idle', [icon, p('big', 'Escanea el QR de tu carnet'), p('sub', 'Da vuelta tu carnet y acércalo al lector')], 0);
     focusScan();
   }
 

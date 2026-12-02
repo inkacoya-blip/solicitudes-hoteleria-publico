@@ -19,15 +19,15 @@
     <nav class="meals" id="meals" aria-label="Horario de comidas"></nav>
     <section id="menu" class="menu" hidden></section>
     <section id="result" class="result idle" aria-live="polite">
-      <p class="big">Escanea tu carnet</p>
+      <p class="big">Escanea el QR de tu carnet</p>
     </section>
     <form id="scan-form" autocomplete="off">
-      <label for="scan">¿No lee el carnet? Escribe el RUT y presiona Enter</label>
+      <label for="scan" class="oculto">Código del carnet</label>
       <input id="scan" name="scan" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
     </form>
     <footer class="foot">
       <strong id="greeting"></strong>
-      <span>Una empresa perteneciente al holding Inka Coya</span>
+      <span>Una empresa perteneciente al Holding Inka Coya</span>
       <span class="lema">Comprometidos con tu bienestar</span>
     </footer>
   </main>

@@ -32,6 +32,8 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .menu .col span { font-size: 19px; text-transform: uppercase; }
 @media (max-width: 760px) { #app { padding: 8px 10px; } .top h1 { font-size: 24px; } .clock { font-size: 26px; } .meals div { font-size: 19px; } .meals div small { font-size: 13px; } #scan { font-size: 24px; } .result .big { font-size: 36px; } .result .name { font-size: 32px; } .menu .cols { flex-direction: column; } }
 
+/* La tablet no tiene teclado: el campo no se ve, pero sigue activo (el lector de QR «escribe» ahí el código del carnet). */
+#scan-form { position: absolute; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
 #scan-form label { display: block; font-size: 15px; color: #dbe8ff; margin-bottom: 4px; }
 #scan { width: 100%; font-size: 24px; padding: 8px 14px; border: 3px solid #fff; border-radius: 12px; background: #fff; color: #111; -webkit-user-select: text; user-select: text; }
 #scan:focus { border-color: var(--naranja); outline: none; }
@@ -53,11 +55,13 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .result .dinner { width: 100%; margin-top: 8px; padding-top: 10px; border-top: 3px dashed #b9cdea; }
 .result .dinner .line { font-size: 26px; font-weight: 700; }
 .result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
-.result.idle { border-color: var(--naranja); }
-.result.idle .big { color: var(--azul); font-size: 62px; }
+/* En espera: sin cuadro blanco, todo sobre el azul (César, 02-12). */
+.result.idle { background: transparent; border-color: transparent; color: #fff; }
+.result.idle .big { color: #fff; font-size: 54px; font-weight: 700; }
 .result .sub { margin: 0; font-size: 26px; color: #4a6aa0; }
+.result.idle .sub { color: #d6e2f5; font-size: 24px; }
 .scanicon { margin-bottom: 6px; }
-.scanicon svg { width: 380px; height: auto; max-width: 70%; }
+.scanicon svg { width: 420px; height: auto; max-width: 75%; }
 .scanline { animation: escanear 2.2s ease-in-out infinite alternate; }
 @keyframes escanear { from { transform: translateY(0); } to { transform: translateY(130px); } }
 
