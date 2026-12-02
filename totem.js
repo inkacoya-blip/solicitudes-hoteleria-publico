@@ -185,17 +185,9 @@
     return box;
   }
 
-  /** Pantalla en espera: lo más importante. Carnet dibujado con una línea de escaneo que se mueve. */
+  /** Pantalla en espera: solo una línea chica; lo importante es el resultado de pasar el carnet. */
   function showIdle() {
-    var icon = document.createElement('div');
-    icon.className = 'scanicon';
-    icon.innerHTML = '<svg viewBox="0 0 240 150" width="240" height="150" aria-hidden="true">' +
-      '<rect x="6" y="6" width="228" height="138" rx="16" fill="#fff" stroke="#0A58CA" stroke-width="7"/>' +
-      '<circle cx="62" cy="62" r="22" fill="#0A58CA"/><path d="M26 118c4-22 18-30 36-30s32 8 36 30z" fill="#0A58CA"/>' +
-      '<rect x="116" y="38" width="86" height="10" rx="5" fill="#9fc0f2"/><rect x="116" y="58" width="64" height="10" rx="5" fill="#9fc0f2"/>' +
-      '<rect x="168" y="86" width="40" height="40" rx="4" fill="#FF7A1A"/><rect x="176" y="94" width="10" height="10" fill="#fff"/><rect x="190" y="94" width="10" height="10" fill="#fff"/><rect x="176" y="108" width="10" height="10" fill="#fff"/>' +
-      '<rect class="scanline" x="6" y="6" width="228" height="8" rx="4" fill="#FF7A1A"/></svg>';
-    show('idle', [icon, p('big', 'Escanea tu carnet'), p('sub', 'Acerca el código QR de tu carnet al lector')], 0);
+    show('idle', [p('hint', 'Pasa el carnet por el lector')], 0);
     focusScan();
   }
 
@@ -377,6 +369,8 @@
 
   token = extractToken();
   showIdle();
+  var f5 = document.getElementById('f5');
+  if (f5) f5.addEventListener('click', function () { window.location.reload(); });
   tick();
   applyTheme();
   renderMeals();

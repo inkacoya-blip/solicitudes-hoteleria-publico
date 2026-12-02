@@ -54,11 +54,10 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .result .dinner .line { font-size: 26px; font-weight: 700; }
 .result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
 .result.idle { border-color: var(--naranja); }
-.result.idle .big { color: var(--azul); font-size: 62px; }
+.result.idle .hint { color: #8aa0c4; font-size: 18px; }
+.result .hint { margin: 0; }
 .result .sub { margin: 0; font-size: 26px; color: #4a6aa0; }
-.scanicon { margin-bottom: 6px; }
-.scanicon svg { width: 380px; height: auto; max-width: 70%; }
-.scanline { animation: escanear 2.2s ease-in-out infinite alternate; }
+.f5 { margin-left: 10px; border: 0; border-radius: 10px; background: rgba(255,255,255,.22); color: #fff; font-size: 18px; font-weight: 700; padding: 8px 14px; }
 @keyframes escanear { from { transform: translateY(0); } to { transform: translateY(130px); } }
 
 .foot { text-align: center; font-size: 17px; color: #dbe8ff; line-height: 1.25; padding-top: 2px; }
