@@ -109,3 +109,4 @@ body[data-tema="pueblos-indigenas"] .foot { text-shadow: 0 1px 3px rgba(0,25,80,
 .gorro { display: none; position: absolute; top: 14px; left: -48px; width: 112px; height: auto; transform: rotate(-22deg); transform-origin: 60% 80%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); z-index: 2; }
 [data-tema="navidad"] .gorro { display: block; }
 .titulo { margin: 6px 0 0; text-align: center; font-size: 30px; font-weight: 700; color: #fff; }
+.meals[hidden] { display: none; }

@@ -89,12 +89,15 @@
     els.menu.appendChild(cols);
   }
 
-  /** Las tres comidas con su horario; la que toca ahora va destacada. No son botones: la comida la decide solo el horario. */
+  /** La comida que toca ahora, con su horario. No son botones: la comida la decide solo el horario. */
   function renderMeals() {
     // El menú solo se muestra en el desayuno, y es el de la CENA: para que elijan su cena (normal o hipocalórica). En almuerzo y cena no se muestra.
     renderMenu(autoMeal === 'Desayuno' ? 'Cena' : '');
     els.meals.innerHTML = '';
+    // Solo se muestra la comida que toca ahora (fuera de horario no se muestra ninguna).
+    els.meals.hidden = autoMeal === '';
     MEALS.forEach(function (meal) {
+      if (meal !== autoMeal) return;
       var node = document.createElement('div');
       node.textContent = meal;
       var w = horarios && horarios[meal];
