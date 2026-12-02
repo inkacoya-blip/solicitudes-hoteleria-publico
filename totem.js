@@ -6,7 +6,7 @@
   var ERROR_MS = 8000;
   var DONE_MS = 4000;
   var CHOOSE_MS = 25000;
-  var DINNER_AUTO_MS = 10000;
+  var DINNER_WAIT_MS = 30000; // si no elige su cena en 30 s, vuelve al inicio sin imprimir ni registrar nada
 
   /**
    * Temas de temporada. Para agregar una fiesta basta una línea: desde/hasta como MM-DD (si «hasta» es menor que «desde»,
@@ -39,9 +39,8 @@
   var busy = false;
   var resetTimer = null;
   var idleTimer = null;
-  var pending = null; // voucher que espera que la persona elija su cena antes de imprimirse
   var themeId = null;
-  var picked = ''; // elección de cena con que se envió el carnet actual
+  var cerradoHasta = ''; // fuera de horario: hora en que vuelve a abrir (la manda el servidor)
   var preChoice = ''; // «No / Sí» tocado antes de pasar el carnet (solo en el desayuno): Normal | Hipocalórico
 
   /** Nombre de la instalación en el título. Hoy es Chiu-Chiu; cuando el servidor mande `titulo` para otra instalación, se usa ese. */
@@ -218,7 +217,23 @@
 
   /** Pantalla en espera: solo una línea chica; lo importante es el resultado de pasar el carnet. */
   function showIdle() {
+    if (cerradoHasta) { showClosed(cerradoHasta, 0); return; }
     show('idle', [p('hint', 'Pasa el carnet por el lector')], 0);
+    focusScan();
+  }
+
+  /** Fuera de horario: aviso grande y amable con la hora en que vuelve el servicio. */
+  function showClosed(hasta, autoResetMs) {
+    var icon = document.createElement('div');
+    icon.className = 'closed-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    show('closed', [
+      icon,
+      p('closed-title', 'Servicio no disponible'),
+      p('closed-hours', 'hasta las ' + hasta),
+      p('closed-sorry', 'Disculpe las molestias.'),
+      p('closed-sign', 'Equipo Inka Coya')
+    ], autoResetMs || 0);
     focusScan();
   }
 
@@ -228,6 +243,13 @@
 
   // ---------- Voucher (lo mínimo de papel) ----------
 
+  /** «DESAYUNO NORMAL», «DESAYUNO REFORZADO», «ALMUERZO HIPOCALÓRICO», «CENA HIPOCALÓRICA»… */
+  function mealType(comida, opcion) {
+    if (opcion === 'Reforzado') return comida.toUpperCase() + ' REFORZADO';
+    if (opcion === 'Hipocalórico') return comida.toUpperCase() + (comida === 'Cena' ? ' HIPOCALÓRICA' : ' HIPOCALÓRICO');
+    return comida.toUpperCase() + ' NORMAL';
+  }
+
   function stampHora(stamp) { return String(stamp || '').slice(11, 16); }
   function stampFecha(stamp) {
     var d = String(stamp || '').slice(0, 10).split('-');
@@ -235,7 +257,7 @@
   }
 
   /**
-   * Imprime el voucher en 3 o 4 líneas: nombre · empresa y RUT · comida con hora y fecha · (desayuno) cena elegida.
+   * Imprime el voucher: nombre · empresa y RUT · fecha y hora · comida y tipo · (desayuno) cena elegida.
    * `cenaOpcion` solo viaja en el desayuno de quien tiene cena hipocalórica: queda escrito lo que eligió, para trazabilidad.
    */
   function printVoucher(v, cenaOpcion) {
@@ -246,11 +268,11 @@
       node.textContent = text;
       els.voucher.appendChild(node);
     }
-    var extra = v.opcion === 'Hipocalórico' ? ' · HIPOCALÓRICO' : v.opcion === 'Reforzado' ? ' · REFORZADO' : (v.puedeHipo ? ' · NORMAL' : '');
     row('v-name', v.nombre);
     row('v-sub', v.empresa + ' · ' + v.rut);
-    row('v-main', v.comida.toUpperCase() + extra + '  ' + stampHora(v.fechaHora) + '  ' + stampFecha(v.fechaHora));
-    if (v.comida === 'Desayuno' && cenaOpcion) row('v-cena', 'CENA: ' + cenaOpcion.toUpperCase());
+    row('v-sub', stampFecha(v.fechaHora) + ' · ' + stampHora(v.fechaHora));
+    row('v-main', mealType(v.comida, v.opcion));
+    if (v.comida === 'Desayuno' && cenaOpcion) row('v-cena', mealType('Cena', cenaOpcion));
     window.print();
   }
 
@@ -265,7 +287,7 @@
   function finishVoucher(v, cenaOpcion) {
     printVoucher(v, cenaOpcion);
     var nodes = [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), tagFor(v.opcion)];
-    if (v.comida === 'Desayuno' && cenaOpcion) nodes.push(p('line', 'Cena: ' + cenaOpcion));
+    if (v.comida === 'Desayuno' && cenaOpcion) nodes.push(p('line', cenaOpcion === 'Hipocalórico' ? 'Cena hipocalórica' : 'Cena normal'));
     nodes.push(p('line', 'Retira tu voucher'));
     show('ok', nodes, DONE_MS);
   }
@@ -273,53 +295,31 @@
   /** Botones Normal / Hipocalórico de la cena (resalta la elección actual). */
   function dinnerButtons(e, onPick) {
     return actions(e.opciones.map(function (opcion) {
-      return btn((e.actual === opcion ? '\u2714 ' : '') + (opcion === 'Hipocalórico' ? 'Sí' : 'No'), e.actual === opcion ? 'on' : '', function () { onPick(opcion); });
+      return btn(opcion === 'Hipocalórico' ? 'Cena hipocalórica' : 'Cena normal', e.actual === opcion ? 'on' : '', function () { onPick(opcion); });
     }));
   }
 
   /**
-   * Desayuno de alguien con cena hipocalórica, antes de las 10:00: primero elige la cena y recién ahí se imprime el voucher,
-   * con la cena escrita. Si no toca nada en unos segundos, se imprime con la elección que ya tenía (o Normal).
+   * Desayuno de alguien cuya empresa tiene cena hipocalórica (hasta las 10:00) que NO tocó «No / Sí» antes de pasar el carnet:
+   * el servidor todavía no registró nada. Tarjeta con «Cena normal / Cena hipocalórica»; al tocar, se pide el vale con la cena
+   * y recién ahí se imprime. Si no elige en 30 s (o pasa otra persona), vuelve al inicio sin imprimir ni registrar nada.
    */
-  function offerDinnerThenPrint(v, base) {
-    var e = v.eleccion;
-    var finished = false;
-    var timer = null;
-    function done(opcion) {
-      if (finished) return;
-      finished = true;
-      if (timer) window.clearTimeout(timer);
-      pending = null;
-      finishVoucher(v, opcion);
-    }
-    function currentChoice() { return e.actual || (v.cena && v.cena.opcion) || 'Normal'; }
-    pending = { flush: function () { done(currentChoice()); } };
-    timer = window.setTimeout(function () { done(currentChoice()); }, DINNER_AUTO_MS);
+  function askDinner(v, base) {
+    var chosen = false;
     var box = document.createElement('div');
     box.className = 'dinner';
-    box.appendChild(p('line', '¿Tu cena requiere hipocalórico?'));
-    box.appendChild(dinnerButtons(e, function (opcion) {
-      if (finished) return;
-      post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion })
-        .then(function (r) { done(r && r.ok ? r.opcion : currentChoice()); })
-        .catch(function () { done(currentChoice()); });
+    box.appendChild(p('line', 'Elige tu cena de hoy'));
+    box.appendChild(dinnerButtons({ opciones: v.eleccion.opciones, actual: null }, function (opcion) {
+      if (chosen) return;
+      chosen = true;
+      send({ codigo: base.codigo, contratoId: v.contratoId, cena: opcion });
     }));
-    box.appendChild(p('nota', 'Puedes cambiarla hasta las 10:00 volviendo a pasar tu carnet.'));
-    show('ok', [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), box], 0);
+    box.appendChild(p('nota', 'Al elegir se imprime tu voucher'));
+    show('choose', [p('name', v.nombre), p('line', v.empresa + ' · ' + mealType(v.comida, v.opcion).toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); })), box], DINNER_WAIT_MS);
   }
 
   function showVoucherDone(v, base) {
-    var e = v.comida === 'Desayuno' && v.eleccion && v.eleccion.opciones ? v.eleccion : null;
-    // Si tocó No / Sí antes de pasar el carnet y le corresponde elegir, se usa esa elección y no se le pregunta de nuevo.
-    if (e && picked && e.opciones.indexOf(picked) >= 0) {
-      var chosen = picked;
-      var fallback = e.actual || (v.cena && v.cena.opcion) || 'Normal';
-      post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: chosen })
-        .then(function (r) { finishVoucher(v, r && r.ok ? r.opcion : fallback); })
-        .catch(function () { finishVoucher(v, fallback); });
-      return;
-    }
-    if (e) { offerDinnerThenPrint(v, base); return; }
+    if (v.pideCena && v.eleccion && v.eleccion.opciones) { askDinner(v, base); return; }
     finishVoucher(v, v.cena && v.cena.opcion);
   }
 
@@ -362,19 +362,20 @@
 
   function send(extra) {
     if (busy) return;
-    // Si la persona anterior aún no tocaba su cena, su voucher sale ya, con lo que tenía, antes de atender al siguiente.
-    if (pending) pending.flush();
     busy = true;
     // La comida NO se manda: la decide el servidor solo por la hora y el horario de la empresa.
-    picked = preChoice;
+    // «No / Sí» tocado antes de pasar el carnet (solo desayuno): viaja con el carnet; el servidor lo usa solo si le corresponde elegir.
+    var cena = extra.cena || preChoice;
     preChoice = '';
     paintPreChoice();
     var body = { token: token, codigo: extra.codigo };
     if (extra.contratoId) body.contratoId = extra.contratoId;
+    if (cena) body.cena = cena;
     show('idle', [p('big', 'Un momento…')], 0);
     post('vale', body).then(function (v) {
       busy = false;
       if (v.invalido) { showError('Este tótem no está autorizado. Avisa al administrador.'); return; }
+      if (v.fueraHorario && v.proximaApertura) { cerradoHasta = v.proximaApertura; showClosed(v.proximaApertura, ERROR_MS); return; }
       if (!v.ok) { showError(v.message || 'No fue posible. Inténtalo de nuevo.'); return; }
       if (v.escoger) { showChoose(v, body); return; }
       if (v.duplicado) { showDuplicate(v, body); return; }
@@ -413,7 +414,14 @@
   function refreshMeal() {
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
-      if (info.ok) { setTitulo(info.titulo); autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
+      if (info.ok) {
+        setTitulo(info.titulo);
+        autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals();
+        var antes = cerradoHasta;
+        cerradoHasta = info.comida ? '' : (info.proximaApertura || '');
+        // Si la pantalla está en reposo (o en el aviso de cerrado), se actualiza sola al abrir o cerrar el servicio.
+        if (antes !== cerradoHasta && /\b(idle|closed)\b/.test(els.result.className)) showIdle();
+      }
       else if (info.invalido) showError('Este tótem no está autorizado. Abre el enlace que entrega el administrador.');
     }).catch(function () { /* se reintenta en un minuto */ });
   }

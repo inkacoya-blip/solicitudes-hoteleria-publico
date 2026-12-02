@@ -7,7 +7,7 @@ const MODALITY_QUESTION_SET = {
   'Alimentación en instalación': [
     'Desayuno', 'Desayuno reforzado', 'Almuerzo', 'Almuerzo hipocalórico', 'Cena', 'Cena hipocalórica',
     'Colación', 'Colación desayuno', 'Colación desayuno reforzado', 'Colación almuerzo', 'Colación cena',
-    'Colación cena hipocalórica', 'Colación sándwich', 'Colación hídrica', 'Colación reforzada', 'Bidón agua 20 litros'
+    'Colación cena hipocalórica', 'Colación sándwich', 'Colación hídrica', 'Colación reforzada', 'Colación súper reforzada', 'Bidón agua 20 litros'
   ],
   'Almuerzo a terreno': ['Almuerzo', 'Almuerzo hipocalórico'],
   'Cena a terreno': ['Cena', 'Cena hipocalórica'],

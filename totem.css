@@ -102,6 +102,16 @@ body::after { bottom: 0; height: 15vh; background-image: url("data:image/svg+xml
 .result.idle .big { color: #fff; font-size: 1.6rem; }
 .result .hint { margin: 0; }
 
+/* Fuera de horario: «Servicio no disponible hasta las HH:MM». Misma tarjeta crema, acento naranja solo en la hora. */
+.result.closed .closed-icon { width: 3rem; height: 3rem; border-radius: 50%; border: .28rem solid var(--naranja); position: relative; margin-bottom: .4rem; opacity: .9; }
+.result.closed .closed-icon::before, .result.closed .closed-icon::after { content: ""; position: absolute; left: 50%; bottom: 50%; width: .25rem; background: var(--marino); border-radius: .15rem; transform-origin: 50% 100%; }
+.result.closed .closed-icon::before { height: .95rem; margin-left: -.125rem; }
+.result.closed .closed-icon::after { height: .7rem; margin-left: -.125rem; transform: rotate(90deg); }
+.result.closed .closed-title { margin: 0; font-size: 1.7rem; font-weight: 700; line-height: 1.15; }
+.result.closed .closed-hours { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1.15; color: var(--naranja-osc); }
+.result.closed .closed-sorry { margin: .6rem 0 0; font-size: 1.05rem; color: #4a5a75; }
+.result.closed .closed-sign { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--azul); }
+
 /* Mientras se muestra un resultado (nombre, voucher, avisos) se esconden el menú y la pregunta de la cena para que todo quepa sin bajar la pantalla. */
 #app:has(.result:not(.idle)) .menu, #app:has(.result:not(.idle)) .cena-q { display: none; }
 

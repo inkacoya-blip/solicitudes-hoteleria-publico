@@ -23,13 +23,22 @@ assert.strictEqual(core.formatRut('150515369'), '15.051.536-9');
 
 // Comida del momento (hora de Chile).
 const general = core.totemWindows([], 0);
+// Horario de fábrica (pedido de César 01-12-2026): se ve 05:00–09:00 / 13:00–14:00 / 18:00–22:00, pero se puede
+// sacar ticket hasta las 10:30 / 15:00 / 23:00 (regla interna, no se muestra). Almuerzo SOLO desde las 13:00 y cena SOLO desde las 18:00.
+assert.strictEqual(core.totemMealIn('04:59', general), '');
 assert.strictEqual(core.totemMealIn('05:00', general), 'Desayuno');
-assert.strictEqual(core.totemMealIn('11:29', general), 'Desayuno');
-assert.strictEqual(core.totemMealIn('11:30', general), 'Almuerzo');
-assert.strictEqual(core.totemMealIn('15:59', general), 'Almuerzo');
-assert.strictEqual(core.totemMealIn('16:00', general), 'Cena');
-assert.strictEqual(core.totemMealIn('23:59', general), 'Cena');
+assert.strictEqual(core.totemMealIn('10:29', general), 'Desayuno');   // ya no se muestra, pero aún imprime
+assert.strictEqual(core.totemMealIn('10:30', general), '');
+assert.strictEqual(core.totemMealIn('12:59', general), '');           // el almuerzo no parte antes de las 13:00
+assert.strictEqual(core.totemMealIn('13:00', general), 'Almuerzo');
+assert.strictEqual(core.totemMealIn('14:59', general), 'Almuerzo');
+assert.strictEqual(core.totemMealIn('15:00', general), '');
+assert.strictEqual(core.totemMealIn('17:59', general), '');           // la cena no parte antes de las 18:00
+assert.strictEqual(core.totemMealIn('18:00', general), 'Cena');
+assert.strictEqual(core.totemMealIn('22:59', general), 'Cena');
+assert.strictEqual(core.totemMealIn('23:00', general), '');
 assert.strictEqual(core.totemMealIn('03:00', general), '');   // madrugada: fuera de horario
+assert.deepStrictEqual(core.totemWindowsPublic(general), { Desayuno: { desde: '05:00', hasta: '09:00' }, Almuerzo: { desde: '13:00', hasta: '14:00' }, Cena: { desde: '18:00', hasta: '22:00' } }); // a la tablet solo lo visible
 // Horario general editado y horario propio de una empresa (cada comida por separado; filas mal escritas se ignoran).
 const rows = [
   { fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '24:00' } },
@@ -42,9 +51,17 @@ assert.strictEqual(core.totemWindows(rows, 7).Almuerzo.desde, '12:00');
 assert.strictEqual(core.totemWindows(rows, 7).Desayuno.desde, '05:00');
 assert.strictEqual(core.totemWindows(rows, 7).Cena.desde, '18:00');             // hereda el general
 assert.strictEqual(core.totemWindows(rows, 8).Cena.desde, '18:00');
-assert.strictEqual(core.totemMealIn('11:45', core.totemWindows(rows, 7)), '');          // hueco entre el desayuno (hasta 11:30) y el almuerzo propio (desde 12:00)
+assert.strictEqual(core.totemMealIn('11:45', core.totemWindows(rows, 7)), '');          // hueco entre el desayuno (hasta 10:30) y el almuerzo propio (desde 12:00)
 assert.strictEqual(core.totemMealIn('12:00', core.totemWindows(rows, 7)), 'Almuerzo');
-assert.strictEqual(core.totemWindowsText(core.totemWindows([], 0)), 'Desayuno 05:00–11:30 · Almuerzo 11:30–16:00 · Cena 16:00–24:00');
+assert.strictEqual(core.totemWindowsText(core.totemWindows([], 0)), 'Desayuno 05:00–09:00 · Almuerzo 13:00–14:00 · Cena 18:00–22:00'); // el mensaje nunca muestra el término real
+assert.strictEqual(core.totemWindows([{ fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '23:00', Muestra: '22:00' } }], 0).Cena.muestra, '22:00');
+assert.strictEqual(core.totemWindows([{ fields: { ContratoId: 0, Comida: 'Cena', Desde: '18:00', Hasta: '23:00', Muestra: '23:30' } }], 0).Cena.muestra, '23:00'); // no puede mostrar más que el real
+// Fuera de horario: a qué hora vuelve el servicio (lo que dice el aviso del tótem).
+assert.strictEqual(core.totemNextOpening('10:45', general), '13:00');
+assert.strictEqual(core.totemNextOpening('15:30', general), '18:00');
+assert.strictEqual(core.totemNextOpening('23:30', general), '05:00');
+assert.strictEqual(core.totemNextOpening('03:00', general), '05:00');
+assert.strictEqual(core.totemNextOpening('13:30', general), '');
 assert.strictEqual(core.chileStamp(new Date('2026-12-01T13:05:09Z')), '2026-12-01 10:05:09');
 
 // ---------- Handlers con SharePoint simulado ----------
@@ -173,7 +190,8 @@ const RUT_JUAN = '10.000.013-K';
   v = await totem.vale({ token: KEY, codigo: QR_2024 });
   assert.strictEqual(v.ok, false);
   assert.strictEqual(v.fueraHorario, true);
-  assert.ok(v.message.includes('Almuerzo 12:00–15:00'));
+  assert.strictEqual(v.proximaApertura, '12:00'); // horario propio de la empresa: vuelve a las 12:00
+  assert.strictEqual(v.message, 'Servicio no disponible hasta las 12:00. Disculpe las molestias. Equipo Inka Coya');
   assert.strictEqual(db.vouchers.length, 0);
   // Nadie puede forzar la comida desde la tablet: aunque el navegador mande «Almuerzo», fuera de horario no imprime.
   v = await totem.vale({ token: KEY, codigo: QR_2024, comida: 'Almuerzo' });
@@ -219,8 +237,26 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(v.comida, 'Desayuno');
   assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
   assert.strictEqual(v.eleccion.comida, 'Cena');
-  // Una empresa sin cena hipocalórica no ofrece la elección.
-  assert.strictEqual((await totem.vale({ token: KEY, codigo: QR_2024 })).eleccion, undefined);
+  // Primero pide la cena: todavía no registra el desayuno ni la cena (si se va sin elegir, no queda nada).
+  assert.strictEqual(v.pideCena, true);
+  assert.strictEqual(db.vouchers.length, 0);
+  assert.strictEqual(db.choices.length, 0);
+  // Elige «Cena hipocalórica»: recién ahí se guarda la cena y se registra el desayuno, con la cena escrita.
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Hipocalórico' });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.pideCena, undefined);
+  assert.deepStrictEqual(v.cena, { opcion: 'Hipocalórico' });
+  assert.strictEqual(db.vouchers.length, 1);
+  assert.strictEqual(db.choices.length, 1);
+  assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
+  db.choices.length = 0;
+  db.vouchers.length = 0;
+  // Una empresa sin cena hipocalórica no ofrece la elección: el desayuno sale directo.
+  v = await totem.vale({ token: KEY, codigo: QR_2024 });
+  assert.strictEqual(v.eleccion, undefined);
+  assert.strictEqual(v.pideCena, undefined);
+  assert.strictEqual(db.vouchers.length, 1);
+  db.vouchers.length = 0;
   // Elige: queda guardada con canal «Tótem».
   let e = await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
   assert.strictEqual(e.ok, true);
@@ -235,6 +271,7 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.choices.length, 1);
   assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
   // Si pasa otra vez (ya retiró el desayuno), se le ofrece cambiar y se muestra lo que tiene.
+  await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Normal' });
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.ok(v.duplicado);
   assert.strictEqual(v.eleccion.actual, 'Normal');
@@ -249,10 +286,10 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(e.ok, true);
   assert.strictEqual(db.choices.length, 1);
   assert.strictEqual(db.choices[0].fields.Opcion, 'Hipocalórico');
-  // Pasadas las 10:00 del mismo día ya no se puede elegir (aunque el desayuno siga abierto hasta las 11:30).
+  // Pasadas las 10:00 del mismo día ya no se puede elegir (aunque el desayuno siga abierto hasta las 10:30).
   db.choices.length = 0;
   db.vouchers.length = 0;
-  clock = new Date('2026-12-01T13:30:00Z'); // 10:30 Chile
+  clock = new Date('2026-12-01T13:15:00Z'); // 10:15 Chile
   db.choices.push({ id: '970', fields: { Clave: '222222222|10|2026-12-01|Cena', Rut: '222222222', ContratoId: 10, Opcion: 'Hipocalórico' } });
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.strictEqual(v.ok, true);
