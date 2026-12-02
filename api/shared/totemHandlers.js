@@ -111,7 +111,9 @@ function createTotemHandlers(deps) {
       });
       const schedules = await repo.listTotemSchedules().catch(() => []);
       const horarios = core.totemWindows(schedules, 0);
-      return { ok: true, comida: core.totemMealIn(chileWallClock(now).slice(11, 16), horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios };
+      // A la tablet solo va el horario visible; el término real (hasta cuándo se puede sacar ticket) es interno.
+      const horaChile = chileWallClock(now).slice(11, 16);
+      return { ok: true, comida: core.totemMealIn(horaChile, horarios), proximaApertura: core.totemNextOpening(horaChile, horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios: core.totemWindowsPublic(horarios) };
     },
 
     /**
@@ -156,7 +158,10 @@ function createTotemHandlers(deps) {
       ]);
       const windows = core.totemWindows(schedules, contratoId);
       const comida = core.totemMealIn(chileWallClock(now).slice(11, 16), windows);
-      if (!comida) return { ok: false, fueraHorario: true, message: `Fuera de horario. ${core.totemWindowsText(windows)}` };
+      if (!comida) {
+        const proximaApertura = core.totemNextOpening(chileWallClock(now).slice(11, 16), windows);
+        return { ok: false, fueraHorario: true, proximaApertura, message: `Servicio no disponible hasta las ${proximaApertura}. Disculpe las molestias. Equipo Inka Coya` };
+      }
 
       const types = core.activeTypesOn(rates, fecha);
       // ¿Esta empresa tiene hipocalórico de esta comida? (solo almuerzo y cena)

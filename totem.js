@@ -39,6 +39,7 @@
   var idleTimer = null;
   var pending = null; // voucher que espera que la persona elija su cena antes de imprimirse
   var themeId = null;
+  var cerradoHasta = ''; // fuera de horario: hora en que vuelve a abrir (la manda el servidor)
 
   /** Llave del tótem: viaja en el fragmento (#/t/<llave>), se borra de la barra y queda guardada en la tablet. */
   function extractToken() {
@@ -187,6 +188,7 @@
 
   /** Pantalla en espera: lo más importante. Carnet dibujado con una línea de escaneo que se mueve. */
   function showIdle() {
+    if (cerradoHasta) { showClosed(cerradoHasta, 0); return; }
     var icon = document.createElement('div');
     icon.className = 'scanicon';
     icon.innerHTML = '<svg viewBox="0 0 240 150" width="240" height="150" aria-hidden="true">' +
@@ -196,6 +198,21 @@
       '<rect x="168" y="86" width="40" height="40" rx="4" fill="#FF7A1A"/><rect x="176" y="94" width="10" height="10" fill="#fff"/><rect x="190" y="94" width="10" height="10" fill="#fff"/><rect x="176" y="108" width="10" height="10" fill="#fff"/>' +
       '<rect class="scanline" x="6" y="6" width="228" height="8" rx="4" fill="#FF7A1A"/></svg>';
     show('idle', [icon, p('big', 'Escanea tu carnet'), p('sub', 'Acerca el código QR de tu carnet al lector')], 0);
+    focusScan();
+  }
+
+  /** Fuera de horario: aviso grande y amable con la hora en que vuelve el servicio. */
+  function showClosed(hasta, autoResetMs) {
+    var icon = document.createElement('div');
+    icon.className = 'closed-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    show('closed', [
+      icon,
+      p('closed-title', 'Servicio no disponible'),
+      p('closed-hours', 'hasta las ' + hasta),
+      p('closed-sorry', 'Disculpe las molestias.'),
+      p('closed-sign', 'Equipo Inka Coya')
+    ], autoResetMs || 0);
     focusScan();
   }
 
@@ -339,6 +356,7 @@
     post('vale', body).then(function (v) {
       busy = false;
       if (v.invalido) { showError('Este tótem no está autorizado. Avisa al administrador.'); return; }
+      if (v.fueraHorario && v.proximaApertura) { cerradoHasta = v.proximaApertura; showClosed(v.proximaApertura, ERROR_MS); return; }
       if (!v.ok) { showError(v.message || 'No fue posible. Inténtalo de nuevo.'); return; }
       if (v.escoger) { showChoose(v, body); return; }
       if (v.duplicado) { showDuplicate(v, body); return; }
@@ -370,7 +388,13 @@
   function refreshMeal() {
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
-      if (info.ok) { autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals(); }
+      if (info.ok) {
+        autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals();
+        var antes = cerradoHasta;
+        cerradoHasta = info.comida ? '' : (info.proximaApertura || '');
+        // Si la pantalla está en reposo (o en el aviso de cerrado), se actualiza sola al abrir o cerrar el servicio.
+        if (antes !== cerradoHasta && /\b(idle|closed)\b/.test(els.result.className)) showIdle();
+      }
       else if (info.invalido) showError('Este tótem no está autorizado. Abre el enlace que entrega el administrador.');
     }).catch(function () { /* se reintenta en un minuto */ });
   }
