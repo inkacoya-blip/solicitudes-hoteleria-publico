@@ -2,6 +2,7 @@
   'use strict';
 
   var API = '/api/totem/';
+  var CLIENT_VERSION = 2; // debe calzar con TOTEM_CLIENT_VERSION del servidor (si el servidor tiene uno mayor, la página se recarga sola)
   var MEALS = ['Desayuno', 'Almuerzo', 'Cena'];
   var ERROR_MS = 8000;
   var DONE_MS = 4000;
@@ -333,7 +334,7 @@
     var cena = extra.cena || preChoice;
     preChoice = autoMeal === 'Desayuno' ? 'Normal' : '';
     paintPreChoice();
-    var body = { token: token, codigo: extra.codigo };
+    var body = { token: token, codigo: extra.codigo, cliente: CLIENT_VERSION };
     if (extra.contratoId) body.contratoId = extra.contratoId;
     if (cena) body.cena = cena;
     show('idle', [p('big', 'Un momento…')], 0);
@@ -380,6 +381,8 @@
     if (!token) return;
     post('resolve', { token: token }).then(function (info) {
       if (info.ok) {
+        // Versión nueva publicada: se recarga sola apenas la pantalla esté en reposo (nunca a mitad de una pasada).
+        if (info.version && info.version > CLIENT_VERSION && /\b(idle|closed)\b/.test(els.result.className)) { window.location.reload(); return; }
         setTitulo(info.titulo);
         autoMeal = info.comida || ''; menus = info.menus || {}; horarios = info.horarios || null; renderMeals();
         var antes = cerradoHasta;

@@ -232,7 +232,15 @@ const RUT_JUAN = '10.000.013-K';
   db.choices.length = 0;
   db.vouchers.length = 0;
   clock = new Date('2026-12-01T12:16:35Z'); // 09:16 Chile (desayuno, antes de las 10:00)
+  // Pantalla vieja (la tablet no se recargó, no manda «cliente»): el desayuno se registra al tiro, como antes.
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
+  assert.strictEqual(v.pideCena, undefined);
+  assert.strictEqual(db.vouchers.length, 1);
+  assert.ok(v.eleccion);
+  db.vouchers.length = 0;
+  assert.strictEqual((await totem.resolve({ token: KEY })).version, 2);
+  // Pantalla nueva: primero pide la cena.
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cliente: 2 });
   assert.strictEqual(v.ok, true);
   assert.strictEqual(v.comida, 'Desayuno');
   assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
@@ -242,7 +250,7 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.vouchers.length, 0);
   assert.strictEqual(db.choices.length, 0);
   // Elige «Cena hipocalórica»: recién ahí se guarda la cena y se registra el desayuno, con la cena escrita.
-  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Hipocalórico' });
+  v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cliente: 2, cena: 'Hipocalórico' });
   assert.strictEqual(v.ok, true);
   assert.strictEqual(v.pideCena, undefined);
   assert.deepStrictEqual(v.cena, { opcion: 'Hipocalórico' });
@@ -271,7 +279,7 @@ const RUT_JUAN = '10.000.013-K';
   assert.strictEqual(db.choices.length, 1);
   assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
   // Si pasa otra vez (ya retiró el desayuno), se le ofrece cambiar y se muestra lo que tiene.
-  await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cena: 'Normal' });
+  await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10, cliente: 2, cena: 'Normal' });
   v = await totem.vale({ token: KEY, codigo: QR_CENA, contratoId: 10 });
   assert.ok(v.duplicado);
   assert.strictEqual(v.eleccion.actual, 'Normal');

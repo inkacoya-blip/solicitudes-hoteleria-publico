@@ -121,6 +121,13 @@ function createTotemHandlers(deps) {
     }
   }
 
+  /**
+   * Versión de la pantalla del tótem que entiende «pideCena». Una pantalla más vieja (la tablet no se recargó) no manda
+   * `cliente`: a esa se le registra el vale al tiro, como antes, para que nunca quede un desayuno entregado sin registrar.
+   * La pantalla compara este número en cada consulta (cada minuto) y se recarga sola si es más nuevo.
+   */
+  const TOTEM_CLIENT_VERSION = 2;
+
   const fullName = (diner) => `${String(diner.fields.Nombres || '').trim()} ${String(diner.fields.Apellidos || '').trim()}`.trim();
 
   return {
@@ -142,7 +149,7 @@ function createTotemHandlers(deps) {
       const horarios = core.totemWindows(schedules, 0);
       // A la tablet solo va el horario visible; el término real (hasta cuándo se puede sacar ticket) es interno.
       const horaChile = chileWallClock(now).slice(11, 16);
-      return { ok: true, comida: core.totemMealIn(horaChile, horarios), proximaApertura: core.totemNextOpening(horaChile, horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios: core.totemWindowsPublic(horarios) };
+      return { ok: true, version: TOTEM_CLIENT_VERSION, comida: core.totemMealIn(horaChile, horarios), proximaApertura: core.totemNextOpening(horaChile, horarios), comidas: core.TOTEM_COMIDAS, hora: core.chileStamp(now), menus, horarios: core.totemWindowsPublic(horarios) };
     },
 
     /**
@@ -243,7 +250,7 @@ function createTotemHandlers(deps) {
       }
 
       let cenaElegida;
-      if (eleccion) {
+      if (eleccion && Number(body.cliente) >= TOTEM_CLIENT_VERSION) {
         if (body.cena !== 'Normal' && body.cena !== 'Hipocalórico') {
           return { ...base, opcion, pideCena: true, eleccion };
         }
