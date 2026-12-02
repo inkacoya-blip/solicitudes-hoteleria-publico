@@ -54,7 +54,7 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
 .result .dinner .line { font-size: 26px; font-weight: 700; }
 .result .dinner .nota { font-size: 18px; margin-top: 6px; color: #5b6f91; }
 .result.idle { border-color: var(--naranja); }
-.result.idle .hint { color: #8aa0c4; font-size: 18px; }
+
 .result .hint { margin: 0; }
 .result .sub { margin: 0; font-size: 26px; color: #4a6aa0; }
 .f5 { margin-left: 10px; border: 0; border-radius: 10px; background: rgba(255,255,255,.22); color: #fff; font-size: 18px; font-weight: 700; padding: 8px 14px; }
@@ -77,3 +77,13 @@ body { margin: 0; background: var(--azul); color: #fff; font-family: "Segoe UI",
   #voucher .v-main { font-weight: 800; font-size: 11pt; }
   #voucher .v-cena { font-weight: 800; font-size: 11pt; }
 }
+
+/* En espera, el protagonista es el menú del día; el cuadro blanco grande solo aparece cuando alguien pasa el carnet. */
+.result.idle { flex: none; background: transparent; border: 0; padding: 0; overflow: visible; }
+.result.idle .hint { color: #dbe8ff; font-size: 20px; }
+#app:has(.result.idle) .menu:not([hidden]) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 20px; }
+#app:has(.result.idle) .menu h2 { font-size: 38px; margin-bottom: 14px; }
+#app:has(.result.idle) .menu .cols { flex: 1; align-items: stretch; }
+#app:has(.result.idle) .menu .col { display: flex; flex-direction: column; justify-content: center; padding: 14px 16px; }
+#app:has(.result.idle) .menu .col strong { font-size: 30px; margin-bottom: 8px; }
+#app:has(.result.idle) .menu .col span { font-size: 34px; line-height: 1.2; }
