@@ -6,7 +6,7 @@
  * Es idempotente: si ya está igual no escribe nada. Las filas anteriores no se editan: la nueva las REEMPLAZA (queda el historial).
  *
  * Nunca falla hacia quien eligió: cualquier problema se registra y se sigue (el ERP, al abrir Menú, corrige lo que falte).
- * Casos que NO se tocan solos (se dejan para el supervisor): contrato inexistente, sin tarifa hipocalórica, sin solicitud vigente ese día,
+ * Casos que NO se tocan solos (se dejan para el supervisor): empresa donde nadie eligió, contrato inexistente, sin tarifa hipocalórica, sin solicitud vigente ese día,
  * más de una fila vigente de la misma comida (ambiguo), o más hipocalóricos que comidas.
  */
 const { diaNumber } = require('./menuCore');
@@ -61,6 +61,8 @@ function createHipoApplier(deps) {
     if (precioHipo === undefined) return { skip: 'sin tarifa hipocalórica' };
 
     const choices = await deps.listChoices(contratoId, fecha, comida);
+    // Si NADIE de esa empresa eligió (no usa el tótem ni el QR, ej. Lisoni), lo que pidió el cliente no se toca.
+    if (choices.length === 0) return { skip: 'nadie eligió' };
     const hipoTotal = choices.filter((item) => item.fields.Opcion === 'Hipocalórico').length;
 
     const dayRows = (await deps.listRequests(contratoId)).filter((row) => day(row.fields.FechaServicio) === fecha);

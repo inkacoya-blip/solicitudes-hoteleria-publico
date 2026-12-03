@@ -63,6 +63,12 @@ const params = { contratoId: 8, fecha: FECHA, comida: 'Cena' };
   assert.strictEqual(vigentes(w, 'Cena hipocalórica').map((x) => x.fields.CantidadOficial).join(), '0');
   assert.strictEqual(vigentes(w, 'Cena').map((x) => x.fields.CantidadOficial).join(), '52');
 
+  // 4b) Empresa donde nadie eligió (no usa tótem ni QR, ej. Lisoni): se respeta lo que pidió el cliente, aunque ya hubiera hipocalóricas.
+  w = world({ choicesHipo: 0, choicesNormal: 0, extra: [{ id: '2', fields: { ClienteId: 3, ContratoId: 8, FechaServicio: `${FECHA}T00:00:00Z`, TipoServicio: 'Cena hipocalórica', CantidadOficial: 7, EstadoSolicitud: 'Oficial', OrigenSolicitud: 'Cliente' } }] });
+  r = await w.applier.apply(params);
+  assert.strictEqual(r.skip, 'nadie eligió');
+  assert.strictEqual(w.requests.length, 2);
+
   // 5) Sin tarifa hipocalórica: no toca nada.
   w = world({ rate: null });
   r = await w.applier.apply(params);
