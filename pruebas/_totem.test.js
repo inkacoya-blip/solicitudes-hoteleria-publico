@@ -257,6 +257,17 @@ const RUT_JUAN = '10.000.013-K';
   assert.ok(v.duplicado);
   assert.strictEqual(v.eleccion.actual, 'Normal');
   assert.deepStrictEqual(v.eleccion.opciones, ['Normal', 'Hipocalórico']);
+  // Lo elegido pasa solo a Solicitudes: se avisa con contrato, día y comida; si ese paso falla, la elección igual queda guardada.
+  {
+    const avisos = [];
+    const withApply = createTotemHandlers({ repo, now: () => clock, applyHipo: async (p) => { avisos.push(p); } });
+    const ok = await withApply.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Hipocalórico' });
+    assert.strictEqual(ok.ok, true);
+    assert.deepStrictEqual(avisos, [{ contratoId: 10, fecha: '2026-12-01', comida: 'Cena' }]);
+    const failing = createTotemHandlers({ repo, now: () => clock, applyHipo: async () => { throw new Error('SharePoint caído'); } });
+    assert.strictEqual((await failing.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'Normal' })).ok, true);
+    assert.strictEqual(db.choices[0].fields.Opcion, 'Normal');
+  }
   // Opción inventada o llave mala: no.
   assert.strictEqual((await totem.eleccion({ token: KEY, codigo: QR_CENA, contratoId: 10, opcion: 'No come' })).ok, false);
   assert.strictEqual((await totem.eleccion({ token: 'otra', codigo: QR_CENA, contratoId: 10, opcion: 'Normal' })).invalido, true);

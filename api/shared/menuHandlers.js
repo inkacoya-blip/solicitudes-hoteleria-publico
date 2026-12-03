@@ -196,6 +196,7 @@ function createHandlers(deps) {
       const validas = checked.validas;
       const rechazadas = checked.rechazadas;
       let guardadas = 0;
+      const changedMeals = new Map();
       const stamp = now.toISOString();
       for (const choice of validas) {
         const clave = core.claveEleccion(found.rut, built.contratoId, choice.fecha, choice.comida);
@@ -225,6 +226,13 @@ function createHandlers(deps) {
           }
         }
         guardadas += 1;
+        changedMeals.set(`${choice.fecha}|${choice.comida}`, { fecha: choice.fecha, comida: choice.comida });
+      }
+      // Lo elegido pasa solo a Solicitudes (descuenta de la comida normal y suma a la hipocalórica). Nunca hace fallar el guardado.
+      if (deps.applyHipo) {
+        for (const meal of changedMeals.values()) {
+          try { await deps.applyHipo({ contratoId: built.contratoId, fecha: meal.fecha, comida: meal.comida }); } catch (error) { /* el ERP lo corrige al abrir Menú */ }
+        }
       }
       return { ok: true, guardadas, rechazadas, message: rechazadas > 0 ? 'Algunos días ya cerraron y no se pudieron cambiar.' : '' };
     }

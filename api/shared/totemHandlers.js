@@ -92,6 +92,12 @@ function createTotemHandlers(deps) {
     return { comida: 'Cena', opciones: ['Normal', 'Hipocalórico'], contratoId, actual: found ? found.fields.Opcion : null, choiceId: found ? found.id : undefined };
   }
 
+  /** Lo elegido pasa solo a Solicitudes (descuenta de la comida normal y suma a la hipocalórica). Nunca hace fallar la elección. */
+  async function passToRequests(contratoId, fecha) {
+    if (!deps.applyHipo) return;
+    try { await deps.applyHipo({ contratoId, fecha, comida: 'Cena' }); } catch (error) { /* el ERP lo corrige al abrir Menú */ }
+  }
+
   const fullName = (diner) => `${String(diner.fields.Nombres || '').trim()} ${String(diner.fields.Apellidos || '').trim()}`.trim();
 
   return {
@@ -256,7 +262,10 @@ function createTotemHandlers(deps) {
       if (!info) return { ok: false, cerrada: true, message: 'Ya no se puede elegir la cena de hoy (pasaron las 10:00 o tu empresa no tiene cena hipocalórica).' };
       const clave = core.claveEleccion(rut, contratoId, fecha, 'Cena');
       if (info.choiceId) {
-        if (info.actual !== body.opcion) await repo.updateChoice(info.choiceId, { Opcion: body.opcion, Registrado: now.toISOString(), Canal: 'Tótem' });
+        if (info.actual !== body.opcion) {
+          await repo.updateChoice(info.choiceId, { Opcion: body.opcion, Registrado: now.toISOString(), Canal: 'Tótem' });
+          await passToRequests(contratoId, fecha);
+        }
         return { ok: true, comida: 'Cena', opcion: body.opcion };
       }
       try {
@@ -279,6 +288,7 @@ function createTotemHandlers(deps) {
         const again = (await repo.listChoicesOf(rut, contratoId)).find((item) => item.fields.Clave === clave);
         if (again) await repo.updateChoice(again.id, { Opcion: body.opcion, Registrado: now.toISOString(), Canal: 'Tótem' });
       }
+      await passToRequests(contratoId, fecha);
       return { ok: true, comida: 'Cena', opcion: body.opcion };
     }
   };

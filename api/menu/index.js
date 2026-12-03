@@ -7,7 +7,10 @@ const { createHandlers, ACTIONS, GENERIC_ERROR } = require('../shared/menuHandle
  * Toda la lógica está en shared/menuHandlers.js (se prueba con SharePoint simulado).
  * Siempre responde 200 con { ok, message }: el detalle técnico queda solo en los registros del servidor.
  */
-const handlers = createHandlers({ repo });
+const { createHipoApplier, realDeps, withBudget } = require('../shared/hipoAplicar');
+// Lo que eligen los trabajadores pasa solo a Solicitudes (hasta 6 s de espera; si tarda más sigue en segundo plano).
+const hipo = createHipoApplier(realDeps((message) => console.error(message)));
+const handlers = createHandlers({ repo, applyHipo: (params) => withBudget(hipo.apply(params), 6000) });
 
 module.exports = async function (context, req) {
   try {
