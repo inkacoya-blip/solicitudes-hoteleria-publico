@@ -26,6 +26,13 @@ const {
  * dias (compatibilidad con contratos existentes que nunca lo configuraron).
  */
 
+/**
+ * Decisión de la dueña (03-12-2026): YA NO se generan cantidades «sugeridas» (arrastre automático) cuando el cliente no pide.
+ * Este proceso solo sigue registrando el PEDIDO FIJO de los contratos que lo tienen (ej. Lavandería). Para volver a sugerir,
+ * poner esta constante en true (el resto del código de sugerencias se conserva intacto).
+ */
+const SUGERENCIAS_AUTOMATICAS = false;
+
 function isDuplicateValueError(error) {
   const detail = String((error && error.detail) || '').toLowerCase();
   return detail.includes('already has the value') || detail.includes('valor único') || detail.includes('unique');
@@ -41,7 +48,7 @@ module.exports = async function (context, req) {
   try {
     const now = new Date();
     const manana = chileTomorrow(now);
-    const channels = await listActiveChannels();
+    const channels = SUGERENCIAS_AUTOMATICAS ? await listActiveChannels() : [];
 
     const arrastrados = [];
     const alertas = [];
