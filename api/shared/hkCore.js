@@ -352,7 +352,21 @@ function evaluateBpm(format, input) {
   };
 }
 
+/** Formatos extra que se ofrecen al escanear el QR de un equipo según lo que es (además de temperatura, limpieza y falla). */
+const EQUIPMENT_EXTRA_FORMATS = [
+  { pattern: /freidora/, codes: ['ICH-FOR-01-F11'] },
+  { pattern: /mantenedor/, codes: ['ICH-FOR-01-F23'] }
+];
+
+function extraFormatCodes(asset) {
+  const name = String((asset && asset.nombre) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const found = [];
+  EQUIPMENT_EXTRA_FORMATS.forEach((rule) => { if (rule.pattern.test(name)) rule.codes.forEach((code) => { if (found.indexOf(code) < 0) found.push(code); }); });
+  return found;
+}
+
 module.exports = {
+  extraFormatCodes,
   BPM_TURNOS,
   BPM_RESULTADOS,
   parseBpmFormat,

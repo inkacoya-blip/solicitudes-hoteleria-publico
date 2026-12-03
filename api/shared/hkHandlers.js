@@ -659,7 +659,8 @@ function createHandlers(deps) {
         ? { descripcion: String(nextPlan.fields.Descripcion || '').slice(0, 160), fecha: String(nextPlan.fields.ProximaFecha).slice(0, 10), vencida: String(nextPlan.fields.ProximaFecha).slice(0, 10) < today }
         : null;
       // El vehículo de reparto: sus controles (check list y sanitización) y el traslado de los cambros a la faena.
-      const otros = asset.categoria === 'Vehículo' ? VEHICLE_CHECK_FORMATS.map((code) => formats.find((format) => format.codigo === code)).filter(Boolean).map(view) : [];
+      const extraCodes = asset.categoria === 'Vehículo' ? VEHICLE_CHECK_FORMATS : core.extraFormatCodes(asset);
+      const otros = extraCodes.map((code) => formats.find((format) => format.codigo === code)).filter(Boolean).map(view);
       let traslado = null;
       if (asset.categoria === 'Vehículo') {
         const transferFormat = formats.find((format) => format.codigo === TRANSFER_FORMAT);

@@ -83,3 +83,9 @@ const links = [
 assert.deepStrictEqual(core.activeContractLinks(links, '2026-11-05').map((link) => link.fields.ContratoId), [1]);
 
 console.log('Todas las pruebas de hkCore pasaron.');
+
+// Qué formatos extra ofrece el QR de cada equipo de cocina
+assert.deepStrictEqual(core.extraFormatCodes({ nombre: 'FREIDORA VENTUS' }), ['ICH-FOR-01-F11'], 'la freidora ofrece el aceite');
+assert.deepStrictEqual(core.extraFormatCodes({ nombre: 'Mantenedor caliente' }), ['ICH-FOR-01-F23'], 'el mantenedor ofrece entrada y salida');
+assert.deepStrictEqual(core.extraFormatCodes({ nombre: 'Refrigerador Maitas 1' }), [], 'un refrigerador no ofrece extras');
+assert.deepStrictEqual(core.extraFormatCodes({}), [], 'sin nombre no revienta');
