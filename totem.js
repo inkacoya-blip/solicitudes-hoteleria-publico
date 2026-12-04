@@ -55,8 +55,14 @@
   }
 
   function post(action, body) {
-    return fetch(API + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (response) { return response.json(); });
+    // Si el servidor o el internet no responden en 15 s, se corta: el tótem muestra el error y sigue atendiendo
+    // (antes quedaba esperando para siempre y no reaccionaba a ningún carnet hasta recargar la página).
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ctrl ? window.setTimeout(function () { ctrl.abort(); }, 15000) : null;
+    return fetch(API + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (response) { return response.json(); })
+      .then(function (data) { if (timer) window.clearTimeout(timer); return data; },
+        function (error) { if (timer) window.clearTimeout(timer); throw error; });
   }
 
   function focusScan() { try { els.scan.focus(); } catch (e) { /* nada */ } }
