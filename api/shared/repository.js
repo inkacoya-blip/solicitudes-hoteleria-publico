@@ -1,4 +1,4 @@
-const { getListItems, getAllListItems, getListItemById, createListItem, updateListItem } = require('./graph');
+const { getListItems, getAllListItems, getAllListItemsStrict, getListItemById, createListItem, updateListItem } = require('./graph');
 const { countsForSuggestion } = require('./serviceCatalog');
 
 /** Texto dentro de un filtro OData de Graph: comillas dobladas y codificado para la URL. Sin esto, un «&» (ej. grupo P&P en la ClaveFila) parte la consulta y el envío falla. */
@@ -111,10 +111,33 @@ function updateChannelPinState(canalId, fields) {
   return updateListItem(LISTS.channels, canalId, fields);
 }
 
-/** Ultimos N dias de solicitudes de un contrato, para "Mis solicitudes" — nunca de otro contrato. */
+/**
+ * Solicitudes de un contrato desde una fecha, para "Mis solicitudes" y la página de menú — nunca de otro contrato.
+ * Lee TODAS las páginas (antes era una sola de 1.000 y a un contrato grande le faltaban las más nuevas).
+ * Filtra en SharePoint por ContratoId y FechaServicio (ambas indexadas). Si el filtro por fecha fallara,
+ * vuelve a leer solo por contrato, también completo: más lento, pero igual de correcto.
+ * Orden: FechaServicio y luego id, ascendente; sin repetidos.
+ */
 async function listRecentServiceRequests(contratoId, sinceDateIso) {
-  const items = await getListItems(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contratoId}&top=1000`);
-  return items.filter((item) => (item.fields.FechaServicio || '').slice(0, 10) >= sinceDateIso);
+  const contrato = Number(contratoId);
+  if (!Number.isInteger(contrato) || contrato <= 0) return [];
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(sinceDateIso || '')) ? String(sinceDateIso) : '';
+  let items;
+  if (since) {
+    try {
+      items = await getAllListItemsStrict(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contrato} and fields/FechaServicio ge '${since}T00:00:00Z'&top=999`);
+    } catch (error) {
+      console.warn(`listRecentServiceRequests: el filtro por fecha falló, se lee el contrato completo (${error && error.message})`);
+    }
+  }
+  if (!items) items = await getAllListItemsStrict(LISTS.serviceRequests, `filter=fields/ContratoId eq ${contrato}&top=999`);
+  return items
+    .filter((item) => Number(item.fields.ContratoId) === contrato && (item.fields.FechaServicio || '').slice(0, 10) >= since)
+    .sort((a, b) => {
+      const fa = a.fields.FechaServicio || '';
+      const fb = b.fields.FechaServicio || '';
+      return fa === fb ? Number(a.id) - Number(b.id) : (fa < fb ? -1 : 1);
+    });
 }
 
 async function getClientName(clienteId) {

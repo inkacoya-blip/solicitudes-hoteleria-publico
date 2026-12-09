@@ -112,6 +112,33 @@ async function getAllListItems(listDisplayName, oDataQuery) {
   return all;
 }
 
+const STRICT_MAX_PAGES = 200;
+
+/**
+ * Lectura COMPLETA o error: sigue todas las páginas, quita repetidos por id y, si una página
+ * falla, un enlace se repite o se llega al tope de seguridad, lanza error en vez de devolver
+ * datos a medias (una lista incompleta se ve igual que una correcta y engaña al cliente).
+ */
+async function getAllListItemsStrict(listDisplayName, oDataQuery) {
+  const siteId = await getSiteId();
+  const listId = await getListId(listDisplayName);
+  const token = await getAppOnlyToken();
+  let url = `https://graph.microsoft.com/v1.0/sites/${siteId}/lists/${listId}/items?expand=fields${oDataQuery ? `&${oDataQuery}` : ''}`;
+  const byId = new Map();
+  const seen = new Set();
+  for (let page = 0; url; page += 1) {
+    if (page >= STRICT_MAX_PAGES) throw new Error(`Lectura de ${listDisplayName} incompleta: se alcanzó el límite de seguridad de ${STRICT_MAX_PAGES} páginas.`);
+    if (seen.has(url)) throw new Error(`Lectura de ${listDisplayName} incompleta: la paginación repitió una página.`);
+    seen.add(url);
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' } });
+    if (!response.ok) throw new Error(`Lectura de ${listDisplayName} falló (${response.status}): ${await response.text()}`);
+    const data = await response.json();
+    (data.value || []).forEach((item) => { if (!byId.has(String(item.id))) byId.set(String(item.id), { id: item.id, fields: item.fields }); });
+    url = data['@odata.nextLink'];
+  }
+  return Array.from(byId.values());
+}
+
 async function getListItemById(listDisplayName, itemId) {
   const siteId = await getSiteId();
   const listId = await getListId(listDisplayName);
@@ -177,4 +204,4 @@ async function uploadFileToDrive(path, buffer, contentType) {
   return driveItem.webUrl;
 }
 
-module.exports = { getSiteId, getListId, getListItems, getAllListItems, getListItemById, createListItem, updateListItem, uploadFileToDrive };
+module.exports = { getSiteId, getListId, getListItems, getAllListItems, getAllListItemsStrict, getListItemById, createListItem, updateListItem, uploadFileToDrive };
