@@ -316,17 +316,21 @@
       pending = null;
       finishVoucher(v, opcion);
     }
-    function currentChoice() { return e.actual || (v.cena && v.cena.opcion) || 'Normal'; }
+    var picked = null; // lo que tocó: manda sobre el plazo y sobre la persona siguiente
+    function currentChoice() { return picked || e.actual || (v.cena && v.cena.opcion) || 'Normal'; }
     pending = { flush: function () { done(currentChoice()); } };
     timer = window.setTimeout(function () { done(currentChoice()); }, DINNER_AUTO_MS);
     var box = document.createElement('div');
     box.className = 'dinner';
     box.appendChild(p('line', '¿Cómo quieres tu CENA de hoy?'));
     box.appendChild(dinnerButtons(e, function (opcion) {
-      if (finished) return;
+      if (finished || picked) return;
+      // Tocó a tiempo: se detiene el plazo y el voucher espera a que su elección quede guardada (nunca sale «Normal» si eligió otra).
+      if (timer) { window.clearTimeout(timer); timer = null; }
+      picked = opcion;
       post('eleccion', { token: token, codigo: base.codigo, contratoId: e.contratoId || base.contratoId, opcion: opcion })
-        .then(function (r) { done(r && r.ok ? r.opcion : currentChoice()); })
-        .catch(function () { done(currentChoice()); });
+        .then(function (r) { if (!(r && r.ok)) picked = null; done(r && r.ok ? r.opcion : currentChoice()); })
+        .catch(function () { picked = null; done(currentChoice()); });
     }));
     box.appendChild(p('nota', 'Puedes cambiarla hasta las 10:00 volviendo a pasar tu carnet.'));
     show('ok', [p('name', v.nombre), p('line', v.empresa + ' · ' + v.comida), box], 0);
