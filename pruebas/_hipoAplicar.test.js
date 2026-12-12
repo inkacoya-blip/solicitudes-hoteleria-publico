@@ -123,5 +123,14 @@ const params = { contratoId: 8, fecha: FECHA, comida: 'Cena' };
   assert.strictEqual(r.error, true);
   assert.ok(w.logs.some((m) => m.includes('boom')));
 
+  // 13) Copias idénticas de la pasada automática (12-12 Orbit: tres cenas de 29 y tres hipo de 19): se toma una y se sigue.
+  w = world({ normal: 48, choicesHipo: 22, choicesNormal: 23 });
+  w.requests[0].fields.EstadoSolicitud = 'Anulada';
+  [['41', 'Cena', 29], ['42', 'Cena', 29], ['43', 'Cena', 29], ['44', 'Cena hipocalórica', 19], ['45', 'Cena hipocalórica', 19]].forEach(([id, tipo, cant]) => w.requests.push({ id, fields: { ClienteId: 3, ContratoId: 8, FechaServicio: `${FECHA}T00:00:00Z`, TipoServicio: tipo, CantidadOficial: cant, EstadoSolicitud: 'Oficial', OrigenSolicitud: 'Cliente', SubmissionId: 'auto-hipo-' + id } }));
+  r = await w.applier.apply(params);
+  assert.strictEqual(r.aplicado, true);
+  assert.strictEqual(r.hipoNueva, 22);
+  assert.strictEqual(r.normalNueva, 26);
+
   console.log('OK _hipoAplicar');
 })().catch((error) => { console.error(error); process.exit(1); });

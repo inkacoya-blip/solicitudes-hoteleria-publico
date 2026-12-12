@@ -38,6 +38,21 @@ function vigentesDelDia(rows) {
 }
 
 /**
+ * Dos pasadas casi al mismo tiempo (otra instancia del servidor) pueden dejar copias idénticas vigentes de la misma comida
+ * (12-12, Orbit: tres cenas de 29 y tres hipocalóricas de 19). Si todas dicen lo mismo (cantidad, grupo y hora), es una sola:
+ * se queda la más nueva y se sigue. Si difieren (ej. grupos u horarios distintos de Mecamin) se devuelven todas y sigue siendo ambiguo.
+ */
+function sinCopias(rows) {
+  if (rows.length < 2) return rows;
+  const firma = (f) => [Number(f.CantidadOficial) || 0, f.GrupoServicio || '', f.HoraServicio || ''].join('|');
+  const primera = firma(rows[0].fields);
+  // Solo copias hechas por esta misma pasada automática; dos filas iguales del cliente siguen siendo ambiguas.
+  const automatica = (f) => String(f.SubmissionId || '').startsWith('auto-hipo-');
+  if (!rows.every((row) => automatica(row.fields) && firma(row.fields) === primera)) return rows;
+  return [rows.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a))];
+}
+
+/**
  * deps: {
  *   listChoices(contratoId, fecha, comida) → [{ id, fields: { Opcion } }]   elecciones de ese contrato/día/comida
  *   getContract(contratoId) → { id, fields } | undefined
@@ -67,8 +82,8 @@ function createHipoApplier(deps) {
 
     const dayRows = (await deps.listRequests(contratoId)).filter((row) => day(row.fields.FechaServicio) === fecha);
     const vigentes = vigentesDelDia(dayRows);
-    const normales = vigentes.filter((row) => row.fields.TipoServicio === comida);
-    const hipos = vigentes.filter((row) => row.fields.TipoServicio === hipoTipo);
+    const normales = sinCopias(vigentes.filter((row) => row.fields.TipoServicio === comida));
+    const hipos = sinCopias(vigentes.filter((row) => row.fields.TipoServicio === hipoTipo));
     if (normales.length > 1 || hipos.length > 1) return { skip: 'ambiguo' };
     const normalActual = normales[0];
     const hipoActual = hipos[0];
@@ -173,4 +188,4 @@ function withBudget(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
-module.exports = { createHipoApplier, realDeps, vigentesDelDia, withBudget };
+module.exports = { createHipoApplier, realDeps, vigentesDelDia, sinCopias, withBudget };
