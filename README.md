@@ -78,7 +78,7 @@ El ERP debe haberse abierto antes con una cuenta administradora para que existan
 - **Cómo está él**: horas dormidas (mínimo **6**), si tiene sueño o está muy cansado, si tomó un remedio que da sueño o alcohol en las últimas 12 horas, y si se siente bien de salud. **Cómo está el vehículo**: 18 preguntas del checklist de «Vehículo liviano» de Inka Coya Transportes (las ★ importantes no aceptan «No aplica»). Kilometraje del tablero (nunca menor al último).
 - El servidor decide **Apto / No apto** (nunca el celular): no apto si durmió menos de 6 horas, tiene sueño, tomó remedio o alcohol, no se siente bien o falla una pregunta importante. Una falla menor queda anotada pero deja salir. Toda falla pide observación.
 - Se guarda en `ICH_SALIDAS_VEHICULO` (clave de envío única: un doble toque no duplica) con fecha y hora de Chile; el kilometraje deja al día el aviso «Toca mantención» del ERP. Las salidas «No apto» le aparecen al Jefe/a de Operaciones en el ERP para que deje escrita su decisión.
-- Lógica: `api/shared/salidaCore.js`. Pruebas: `node pruebas/_salida.test.js`. Requiere el ERP v1.271+ (esquema 3.110.0) abierto una vez con una cuenta administradora.
+- Lógica: `api/shared/salidaCore.js`. Pruebas: `node pruebas/_salida.test.js`. Requiere el ERP v1.272+ (esquema 3.111.0) abierto una vez con una cuenta administradora.
 
 ## Menú por trabajador (`menu.html` + `menu.js`, API `/api/menu/<acción>`)
 
