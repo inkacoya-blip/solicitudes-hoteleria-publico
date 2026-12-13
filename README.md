@@ -72,6 +72,14 @@ Es la otra mitad de la pestaña «Piezas y personal» del ERP: allá se cargan c
 Pruebas (SharePoint simulado en memoria): `node pruebas/_hkCore.test.js && node pruebas/_hk.test.js && node pruebas/_bpm.test.js`.
 El ERP debe haberse abierto antes con una cuenta administradora para que existan las listas nuevas (esquema 3.67.0).
 
+## Checklist antes de salir con un vehículo (`camareras.html#/veh/<patente>`, acciones `vehiculo-list`, `vehiculo-scan`, `salida-record`)
+
+- Cada vehículo de Mantención › Vehículos del ERP (`ICH_VEHICULOS`) lleva pegado un QR con su patente (el ERP los imprime). El conductor lo escanea, entra con su código y PIN (cualquier rol: el que maneje) y responde.
+- **Cómo está él**: horas dormidas (mínimo **6**), si tiene sueño o está muy cansado, si tomó un remedio que da sueño o alcohol en las últimas 12 horas, y si se siente bien de salud. **Cómo está el vehículo**: 18 preguntas del checklist de «Vehículo liviano» de Inka Coya Transportes (las ★ importantes no aceptan «No aplica»). Kilometraje del tablero (nunca menor al último).
+- El servidor decide **Apto / No apto** (nunca el celular): no apto si durmió menos de 6 horas, tiene sueño, tomó remedio o alcohol, no se siente bien o falla una pregunta importante. Una falla menor queda anotada pero deja salir. Toda falla pide observación.
+- Se guarda en `ICH_SALIDAS_VEHICULO` (clave de envío única: un doble toque no duplica) con fecha y hora de Chile; el kilometraje deja al día el aviso «Toca mantención» del ERP. Las salidas «No apto» le aparecen al Jefe/a de Operaciones en el ERP para que deje escrita su decisión.
+- Lógica: `api/shared/salidaCore.js`. Pruebas: `node pruebas/_salida.test.js`. Requiere el ERP v1.272+ (esquema 3.111.0) abierto una vez con una cuenta administradora.
+
 ## Menú por trabajador (`menu.html` + `menu.js`, API `/api/menu/<acción>`)
 
 Cada trabajador elige, día por día, su **almuerzo y/o cena**: Normal, Hipocalórico o No come. Quien no elige = Normal (no se guarda nada). El ERP suma las elecciones por empresa, día y comida (Solicitudes → «Menú de trabajadores») y las lleva a Solicitudes.

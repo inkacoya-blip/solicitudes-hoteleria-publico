@@ -24,6 +24,7 @@
     target: parseTarget(),
     bpmTarget: parseBpmTarget(),
     equipoTarget: parseEquipoTarget(),
+    vehTarget: parseVehTarget(),
     bpm: null,
     bpmFecha: null,
     notice: null
@@ -44,6 +45,12 @@
   function parseEquipoTarget() {
     var match = /^#\/eq\/([A-Za-z0-9-]{1,40})$/.exec(window.location.hash || '');
     return match ? { codigo: match[1] } : null;
+  }
+
+  /** El QR pegado en un vehículo trae «#/veh/<patente>»: abre el checklist antes de salir. */
+  function parseVehTarget() {
+    var match = /^#\/veh\/([A-Za-z0-9-]{4,10})$/.exec(window.location.hash || '');
+    return match ? { patente: match[1].toUpperCase() } : null;
   }
 
   function loadStoredSession() {
@@ -199,6 +206,7 @@
   }
 
   function start() {
+    if (state.vehTarget) { var wantedVeh = state.vehTarget.patente; state.vehTarget = null; state.equipoTarget = null; state.bpmTarget = null; return openSalida(wantedVeh); }
     if (state.equipoTarget && state.persona.bpm) { var wantedEq = state.equipoTarget.codigo; state.equipoTarget = null; state.bpmTarget = null; return openEquipo(wantedEq); }
     if (state.persona.soloBpm) { var onlyCode = state.bpmTarget ? state.bpmTarget.codigo : null; state.bpmTarget = null; return openBpm(null, onlyCode); }
     return api('houses').then(function (data) {
@@ -230,6 +238,7 @@
       body.appendChild(el('button', { type: 'button', class: 'hk-big', text: casa.nombre, onclick: function () { openHouse(casa.id, null); } }));
     });
     if (state.persona.bpm) body.appendChild(el('button', { type: 'button', class: 'hk-secondary', text: 'Registros BPM (temperaturas, higiene, limpieza)', onclick: function () { openBpm(null, null); } }));
+    body.appendChild(el('button', { type: 'button', class: 'hk-secondary', text: 'Checklist antes de salir con un vehículo', onclick: function () { openVehicleList(); } }));
     app.appendChild(body);
   }
 
@@ -784,6 +793,139 @@
     }).catch(failMessage);
   }
 
+  /* ---------- Checklist antes de salir con un vehículo (QR «#/veh/<patente>») ---------- */
+
+  function backHome() { state.bpm = null; state.house = null; start(); }
+
+  function openVehicleList() {
+    return api('vehiculo-list', {}).then(function (data) {
+      if (!data.ok) { showNotice('error', data.message || 'No fue posible cargar los vehículos.'); return; }
+      clearScreen();
+      app.appendChild(topBar(backHome, '‹ Volver'));
+      var body = el('div', { class: 'form-body' }, [
+        el('h1', { text: '¿Con qué vehículo sales?' }),
+        el('p', { class: 'subtitle', text: 'También puedes escanear el QR pegado en el vehículo.' }),
+        noticeBox()
+      ]);
+      if (data.vehiculos.length === 0) body.appendChild(el('p', { class: 'hk-help', text: 'No hay vehículos en uso registrados en el ERP.' }));
+      data.vehiculos.forEach(function (veh) {
+        body.appendChild(el('button', { type: 'button', class: 'hk-big', text: veh.patente + (veh.nombre ? ' · ' + veh.nombre : ''), onclick: function () { openSalida(veh.patente); } }));
+      });
+      app.appendChild(body);
+    }).catch(failMessage);
+  }
+
+  function openSalida(patente) {
+    return api('vehiculo-scan', { patente: patente }).then(function (data) {
+      if (!data.ok) {
+        showNotice('error', data.message || 'No fue posible abrir el vehículo.');
+        if (!state.house && !state.bpm) renderHouses();
+        return;
+      }
+      renderSalida(data);
+    }).catch(failMessage);
+  }
+
+  /** Botones Sí / No (o OK / Con falla / No aplica) que guardan la elección en `answers[key]`. */
+  function choiceRow(options, answers, key) {
+    var row = el('div', { class: 'hk-seg' });
+    options.forEach(function (option) {
+      row.appendChild(el('button', {
+        type: 'button', class: 'hk-seg-btn', text: option[1],
+        onclick: function (event) {
+          answers[key] = option[0];
+          Array.prototype.forEach.call(row.children, function (child) { child.className = 'hk-seg-btn' + (child === event.currentTarget ? ' hk-seg-on' : ''); });
+        }
+      }));
+    });
+    return row;
+  }
+
+  function renderSalida(data) {
+    var veh = data.vehiculo;
+    var submissionId = newSubmissionId();
+    var persona = {};
+    var respuestas = {};
+    clearScreen();
+    app.appendChild(topBar(backHome, '‹ Volver'));
+    var body = el('div', { class: 'form-body' });
+    body.appendChild(el('h1', { text: 'Antes de salir · ' + veh.patente }));
+    body.appendChild(el('p', { class: 'subtitle', text: [veh.nombre, state.persona.nombre].filter(Boolean).join(' · ') }));
+    body.appendChild(noticeBox());
+
+    body.appendChild(el('h2', { text: '1. ¿Cómo estás tú?' }));
+    var sleep = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ej. 7', maxlength: '4' });
+    body.appendChild(el('label', { text: '¿Cuántas horas dormiste anoche? (mínimo ' + data.minimoSueno + ')' }));
+    body.appendChild(sleep);
+    var yesNo = [[true, 'Sí'], [false, 'No']];
+    [['conSueno', '¿Te sientes con sueño o muy cansado ahora?'],
+     ['remedioAlcohol', '¿Tomaste algún remedio que dé sueño, o alcohol, en las últimas 12 horas?'],
+     ['saludOk', '¿Te sientes bien de salud para manejar?']].forEach(function (pair) {
+      body.appendChild(el('label', { text: pair[1] }));
+      body.appendChild(choiceRow(yesNo, persona, pair[0]));
+    });
+
+    body.appendChild(el('h2', { text: '2. ¿Cómo está el vehículo?' }));
+    body.appendChild(el('p', { class: 'hk-help', text: 'Las marcadas con ★ son importantes: si fallan, no se sale.' }));
+    var section = '';
+    data.preguntas.forEach(function (q) {
+      if (q.seccion !== section) { section = q.seccion; body.appendChild(el('h3', { text: section })); }
+      body.appendChild(el('label', { text: (q.importante ? '★ ' : '') + q.pregunta }));
+      var options = [['ok', 'OK'], ['falla', 'Con falla']];
+      if (!q.importante) options.push(['na', 'No aplica']);
+      body.appendChild(choiceRow(options, respuestas, String(q.n)));
+    });
+
+    body.appendChild(el('h2', { text: '3. Kilometraje y observación' }));
+    var km = el('input', { type: 'text', inputmode: 'numeric', placeholder: veh.kilometraje ? 'Último: ' + veh.kilometraje.toLocaleString('es-CL') + ' km' : 'Kilómetros del tablero', maxlength: '9' });
+    body.appendChild(el('label', { text: 'Kilometraje que marca el tablero' }));
+    body.appendChild(km);
+    var obs = el('textarea', { placeholder: 'Si algo tiene falla, cuenta qué le pasa', maxlength: '1000' });
+    body.appendChild(el('label', { text: 'Observación' }));
+    body.appendChild(obs);
+
+    var message = el('div', { class: 'message', hidden: true });
+    var send = el('button', { type: 'button', text: 'Guardar y ver si puedo salir' });
+    send.addEventListener('click', function () {
+      message.hidden = true;
+      send.disabled = true;
+      send.textContent = 'Enviando…';
+      api('salida-record', {
+        patente: veh.patente, submissionId: submissionId, horasSueno: sleep.value,
+        conSueno: persona.conSueno, remedioAlcohol: persona.remedioAlcohol, saludOk: persona.saludOk,
+        respuestas: respuestas, kilometraje: km.value, observacion: obs.value
+      }).then(function (result) {
+        send.disabled = false;
+        send.textContent = 'Guardar y ver si puedo salir';
+        if (!result.ok) { message.textContent = result.message || 'No fue posible guardar.'; message.className = 'message error'; message.hidden = false; return; }
+        renderSalidaResult(veh, result);
+      }).catch(function (error) {
+        send.disabled = false;
+        send.textContent = 'Guardar y ver si puedo salir';
+        if (error && error.message === 'sesion') return;
+        message.textContent = 'No se pudo enviar. Revisa la señal e inténtalo de nuevo.';
+        message.className = 'message error';
+        message.hidden = false;
+      });
+    });
+    body.appendChild(message);
+    body.appendChild(send);
+    app.appendChild(body);
+  }
+
+  function renderSalidaResult(veh, result) {
+    clearScreen();
+    app.appendChild(topBar(backHome, '‹ Volver'));
+    var noApto = result.resultado === 'No apto';
+    var body = el('div', { class: 'form-body' }, [
+      el('h1', { text: noApto ? '✕ No salgas todavía' : '✓ Puedes salir' }),
+      el('div', { class: 'message ' + (noApto ? 'error' : 'success'), text: result.message })
+    ]);
+    if (noApto && result.fallas) body.appendChild(el('p', { class: 'hk-help', text: 'Qué salió mal: ' + result.fallas }));
+    body.appendChild(el('p', { class: 'hk-help', text: 'Vehículo ' + veh.patente + ' · quedó registrado con tu nombre, la fecha y la hora.' }));
+    app.appendChild(body);
+  }
+
   /* ---------- QR de equipo: qué es, y anotar temperatura o limpieza ---------- */
 
   function openEquipo(codigo) {
@@ -940,6 +1082,7 @@
     var picker = el('input', { type: 'date', value: data.fecha, max: data.hoy });
     picker.addEventListener('change', function () { if (picker.value) { state.notice = null; openBpm(picker.value, null); } });
     body.appendChild(el('div', { class: 'hk-row' }, [picker]));
+    body.appendChild(el('button', { type: 'button', class: 'hk-secondary', text: 'Checklist antes de salir con un vehículo', onclick: function () { openVehicleList(); } }));
     body.appendChild(el('p', { class: 'hk-help', text: 'Las hojas diarias se llenan aquí mismo: anota la temperatura que marca el termómetro (o «cumple») y listo, sin foto. La foto solo se pide si algo quedó fuera de límite o si la hoja es periódica (plagas, mensual, trimestral).' }));
 
     var pending = data.formatos.filter(function (item) { return item.tomas > 0 && item.hechos.length < item.tomas; }).length;

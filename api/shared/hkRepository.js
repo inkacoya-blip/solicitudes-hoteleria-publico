@@ -20,7 +20,9 @@ const LISTS = {
   bpmRecords: 'ICH_BPM_REGISTROS',
   assets: 'ICH_ACTIVOS',
   maintenancePlans: 'ICH_PLANES_MANTENCION_PREVENTIVA',
-  workOrders: 'ICH_INCIDENCIAS'
+  workOrders: 'ICH_INCIDENCIAS',
+  vehicles: 'ICH_VEHICULOS',
+  trips: 'ICH_SALIDAS_VEHICULO'
 };
 
 const num = (value) => {
@@ -160,8 +162,25 @@ function createBpmRecord(fields) {
   return createListItem(LISTS.bpmRecords, fields);
 }
 
+/** Vehículos de la empresa (los mismos de Mantención › Vehículos del ERP). Son pocos: se leen todos. */
+function listVehicles() {
+  return getListItems(LISTS.vehicles, 'top=200');
+}
+
+function updateVehicle(id, fields) {
+  return updateListItem(LISTS.vehicles, num(id), fields);
+}
+
+/** Checklist antes de salir: una fila por salida (clave de envío única: un doble toque no duplica). */
+function createTrip(fields) {
+  return createListItem(LISTS.trips, fields);
+}
+
 module.exports = {
   LISTS,
+  listVehicles,
+  updateVehicle,
+  createTrip,
   listBpmFormats,
   listBpmRecordsByDay,
   getAssetByCode,
