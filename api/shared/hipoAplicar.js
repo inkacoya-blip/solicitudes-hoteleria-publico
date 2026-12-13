@@ -38,13 +38,14 @@ function vigentesDelDia(rows) {
 }
 
 /**
- * Dos pasadas casi al mismo tiempo (otra instancia del servidor) pueden dejar copias idénticas vigentes de la misma comida
- * (12-12, Orbit: tres cenas de 29 y tres hipocalóricas de 19). Si todas dicen lo mismo (cantidad, grupo y hora), es una sola:
- * se queda la más nueva y se sigue. Si difieren (ej. grupos u horarios distintos de Mecamin) se devuelven todas y sigue siendo ambiguo.
+ * Dos pasadas casi al mismo tiempo (tótem y celular corren en instancias distintas del servidor) pueden dejar dos filas automáticas
+ * vigentes de la misma comida (12-12 Orbit: tres copias 29/19; 13-12 Mecamin: 69/4 de las 06:29 y 68/5 de las 08:27, que reemplazó
+ * solo a una de las copias). Si TODAS son de la pasada automática y del mismo grupo y hora, manda la más nueva (igual que el
+ * «reemplazo real» del ERP): es la última cuenta hecha. Filas del cliente, o de grupos u horarios distintos, siguen siendo ambiguas.
  */
 function sinCopias(rows) {
   if (rows.length < 2) return rows;
-  const firma = (f) => [Number(f.CantidadOficial) || 0, f.GrupoServicio || '', f.HoraServicio || ''].join('|');
+  const firma = (f) => [f.GrupoServicio || '', f.HoraServicio || ''].join('|');
   const primera = firma(rows[0].fields);
   // Solo copias hechas por esta misma pasada automática; dos filas iguales del cliente siguen siendo ambiguas.
   const automatica = (f) => String(f.SubmissionId || '').startsWith('auto-hipo-');

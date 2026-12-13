@@ -132,5 +132,14 @@ const params = { contratoId: 8, fecha: FECHA, comida: 'Cena' };
   assert.strictEqual(r.hipoNueva, 22);
   assert.strictEqual(r.normalNueva, 26);
 
+  // 14) 13-12 Mecamin: una copia vieja (69/4) y la cuenta más nueva (68/5), ambas automáticas: manda la más nueva.
+  w = world({ normal: 73, choicesHipo: 8, choicesNormal: 30 });
+  w.requests[0].fields.EstadoSolicitud = 'Anulada';
+  [['58', 'Cena hipocalórica', 4], ['59', 'Cena', 69], ['62', 'Cena hipocalórica', 5], ['63', 'Cena', 68]].forEach(([id, tipo, cant]) => w.requests.push({ id, fields: { ClienteId: 1, ContratoId: 8, FechaServicio: `${FECHA}T00:00:00Z`, TipoServicio: tipo, CantidadOficial: cant, EstadoSolicitud: 'Oficial', OrigenSolicitud: 'Cliente', SubmissionId: 'auto-hipo-' + id } }));
+  r = await w.applier.apply(params);
+  assert.strictEqual(r.aplicado, true);
+  assert.strictEqual(r.hipoNueva, 8);
+  assert.strictEqual(r.normalNueva, 65);
+
   console.log('OK _hipoAplicar');
 })().catch((error) => { console.error(error); process.exit(1); });
