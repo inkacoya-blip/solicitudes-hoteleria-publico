@@ -10,6 +10,8 @@
  */
 const { verifyPin, hashPin, signStaffSession, verifyStaffSession, saltFingerprint } = require('./hash');
 const core = require('./hkCore');
+const salida = require('./salidaCore');
+const { chileWallClock } = require('./time');
 
 const MAX_PIN_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
@@ -77,6 +79,13 @@ function createHandlers(deps) {
   const uploadFile = deps.uploadFile;
   const clock = deps.now || (() => new Date());
   const isoNow = () => clock().toISOString();
+
+  /** Busca el vehículo en uso por su patente (la del QR). La patente se valida antes de compararla. */
+  async function findVehicle(patente) {
+    if (!salida.isPlate(patente)) return undefined;
+    const plate = salida.normalizePlate(patente);
+    return (await repo.listVehicles()).find((item) => salida.normalizePlate(item.fields.Title) === plate && item.fields.Activo !== false);
+  }
 
   async function authenticate(body, options) {
     const session = verifyStaffSession(body.sessionToken, clock().getTime());
@@ -725,6 +734,83 @@ function createHandlers(deps) {
       return { ok: true, message: `Falla avisada (${asset.codigo}). Le llegó a la jefa de operaciones.` };
     },
 
+    /** Vehículos en uso para el checklist antes de salir (todo el personal puede manejar si le toca). */
+    async vehiculoList(body) {
+      const auth = await authenticate(body, { bpm: true });
+      if (auth.error) return auth.error;
+      const vehicles = (await repo.listVehicles()).filter((item) => item.fields.Activo !== false);
+      return {
+        ok: true,
+        vehiculos: vehicles
+          .map((item) => ({ patente: item.fields.Title, nombre: [item.fields.Tipo, item.fields.Marca, item.fields.Modelo].filter(Boolean).join(' ') }))
+          .sort((a, b) => a.patente.localeCompare(b.patente))
+      };
+    },
+
+    /** QR del vehículo («#/veh/<patente>»): qué vehículo es y las preguntas del checklist. */
+    async vehiculoScan(body) {
+      const auth = await authenticate(body, { bpm: true });
+      if (auth.error) return auth.error;
+      const vehicle = await findVehicle(body.patente);
+      if (!vehicle) return { ok: false, message: 'Ese vehículo no existe o ya no está en uso. Avisa al Jefe/a de Operaciones.' };
+      const fields = vehicle.fields;
+      return {
+        ok: true,
+        vehiculo: {
+          patente: fields.Title,
+          nombre: [fields.Tipo, fields.Marca, fields.Modelo].filter(Boolean).join(' '),
+          kilometraje: typeof fields.Kilometraje === 'number' ? fields.Kilometraje : null
+        },
+        minimoSueno: salida.MIN_SLEEP_HOURS,
+        preguntas: salida.VEHICLE_QUESTIONS.map((q) => ({ n: q.n, seccion: q.s, pregunta: q.q, importante: q.c }))
+      };
+    },
+
+    /** Guarda el checklist antes de salir. El resultado (Apto / No apto) lo decide el servidor, nunca el celular. */
+    async salidaRecord(body) {
+      const auth = await authenticate(body, { bpm: true });
+      if (auth.error) return auth.error;
+      const vehicle = await findVehicle(body.patente);
+      if (!vehicle) return { ok: false, message: 'Ese vehículo no existe o ya no está en uso.' };
+      const submissionId = typeof body.submissionId === 'string' ? body.submissionId.trim().slice(0, 50) : '';
+      if (!submissionId) return { ok: false, message: 'No fue posible registrar la salida.' };
+      const previousKm = typeof vehicle.fields.Kilometraje === 'number' ? vehicle.fields.Kilometraje : undefined;
+      const evaluated = salida.evaluateTrip(body, previousKm);
+      if (!evaluated.ok) return { ok: false, message: evaluated.message };
+      const wall = chileWallClock(clock());
+      const fecha = wall.slice(0, 10);
+      const hora = wall.slice(11, 16);
+      try {
+        await repo.createTrip({
+          Title: `${vehicle.fields.Title} · ${fecha} ${hora}`,
+          VehiculoId: Number(vehicle.id),
+          Patente: vehicle.fields.Title,
+          Fecha: fecha,
+          Hora: hora,
+          ConductorCodigo: auth.person.codigo,
+          ConductorNombre: auth.person.nombre,
+          ...evaluated.value,
+          SubmissionId: submissionId
+        });
+      } catch (error) {
+        if (!isDuplicateValueError(error)) throw error;
+        return { ok: true, duplicado: true, resultado: evaluated.value.Resultado, message: 'Esta salida ya estaba guardada.' };
+      }
+      // El kilometraje del tablero deja al día el aviso «Toca mantención» del ERP (nunca lo baja).
+      if (previousKm === undefined || evaluated.value.Kilometraje > previousKm) {
+        await repo.updateVehicle(vehicle.id, { Kilometraje: evaluated.value.Kilometraje });
+      }
+      const noApto = evaluated.value.Resultado === 'No apto';
+      return {
+        ok: true,
+        resultado: evaluated.value.Resultado,
+        fallas: evaluated.value.Fallas,
+        message: noApto
+          ? 'NO SALGAS todavía. Avísale a Cristian (Jefe/a de Operaciones): él decide. Ya le quedó el aviso en el ERP.'
+          : `Listo, puedes salir. Buen viaje y maneja con cuidado.`
+      };
+    },
+
     /**
      * Traslado de alimentos a faena desde el QR del vehículo: una temperatura por cada cambro, un solo guardado.
      * Se valida todo antes de guardar nada: si un cambro quedó fuera de límite sin decir qué se hizo, no se guarda ninguno.
@@ -890,7 +976,10 @@ const ACTIONS = {
   'bpm-record': 'bpmRecord',
   'equipo-scan': 'equipoScan',
   'equipo-falla': 'equipoFalla',
-  'traslado-record': 'trasladoRecord'
+  'traslado-record': 'trasladoRecord',
+  'vehiculo-list': 'vehiculoList',
+  'vehiculo-scan': 'vehiculoScan',
+  'salida-record': 'salidaRecord'
 };
 
 module.exports = { createHandlers, ACTIONS, GENERIC_ERROR };
