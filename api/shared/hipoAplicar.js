@@ -66,7 +66,12 @@ function sinCopias(rows) {
 function createHipoApplier(deps) {
   const now = deps.now || (() => new Date());
   const log = deps.log || (() => {});
+  const recheckMs = deps.recheckMs === undefined ? 4000 : deps.recheckMs;
   const states = new Map();
+  // Lo que esta pasada acaba de escribir: SharePoint tarda unos segundos en devolverlo al listar, y la pasada siguiente
+  // (otra persona eligió justo después) partía de la fila anterior y dejaba una copia (12-12 Orbit, 13-12 Mecamin).
+  const recientes = new Map();
+  const MEMO_MS = 120000;
 
   async function applyOnce({ contratoId, fecha, comida }) {
     const hipoTipo = HIPO_TIPO[comida];
@@ -81,11 +86,21 @@ function createHipoApplier(deps) {
     if (choices.length === 0) return { skip: 'nadie eligió' };
     const hipoTotal = choices.filter((item) => item.fields.Opcion === 'Hipocalórico').length;
 
-    const dayRows = (await deps.listRequests(contratoId)).filter((row) => day(row.fields.FechaServicio) === fecha);
+    const key = `${contratoId}|${fecha}|${comida}`;
+    const listed = (await deps.listRequests(contratoId)).filter((row) => day(row.fields.FechaServicio) === fecha);
+    const memo = (recientes.get(key) || []).filter((row) => now().getTime() - row.at < MEMO_MS);
+    recientes.set(key, memo);
+    const known = new Set(listed.map((row) => String(row.id)));
+    const dayRows = listed.concat(memo.filter((row) => !known.has(String(row.id))).map((row) => ({ id: row.id, fields: row.fields })));
     const vigentes = vigentesDelDia(dayRows);
-    const normales = sinCopias(vigentes.filter((row) => row.fields.TipoServicio === comida));
-    const hipos = sinCopias(vigentes.filter((row) => row.fields.TipoServicio === hipoTipo));
+    const normalesTodas = vigentes.filter((row) => row.fields.TipoServicio === comida);
+    const hiposTodas = vigentes.filter((row) => row.fields.TipoServicio === hipoTipo);
+    const normales = sinCopias(normalesTodas);
+    const hipos = sinCopias(hiposTodas);
     if (normales.length > 1 || hipos.length > 1) return { skip: 'ambiguo' };
+    // Si quedaron copias automáticas (dos pasadas en instancias distintas del servidor), las viejas se anulan para que
+    // el ERP y la pantalla de Producción vean una sola fila.
+    const anuladas = await anularCopias(dayRows, normalesTodas.concat(hiposTodas).filter((row) => row !== normales[0] && row !== hipos[0]));
     const normalActual = normales[0];
     const hipoActual = hipos[0];
     if (!normalActual && !hipoActual) return { skip: 'sin solicitud vigente' };
@@ -94,7 +109,7 @@ function createHipoApplier(deps) {
     const normalAnterior = normalActual ? Number(normalActual.fields.CantidadOficial) || 0 : 0;
     const delDia = normalAnterior + hipoAnterior;
     if (hipoTotal > delDia) return { skip: 'más hipocalóricos que comidas', hipoTotal, delDia };
-    if (hipoTotal === hipoAnterior) return { sinCambios: true, hipoTotal };
+    if (hipoTotal === hipoAnterior) return anuladas.length ? { sinCambios: true, hipoTotal, anuladas } : { sinCambios: true, hipoTotal };
 
     const normalNueva = delDia - hipoTotal;
     const submissionId = `auto-hipo-${now().getTime()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -128,12 +143,41 @@ function createHipoApplier(deps) {
       if (anterior) { f.TipoSolicitud = 'Reemplazo'; f.MotivoReemplazo = NOTA[comida]; f.ReemplazaSolicitudId = Number(anterior.id); }
       return f;
     };
+    const crear = async (fields) => {
+      const created = await deps.createRequest(fields);
+      const id = created && created.id != null ? String(created.id) : undefined;
+      if (id) memo.push({ id, fields: { ...fields }, at: now().getTime() });
+    };
     // Primero la hipocalórica y después la comida normal (igual que el ERP).
-    await deps.createRequest(row(hipoTipo, hipoTotal, hipoActual, hipoActual ? Number(hipoActual.fields.PrecioUnitario) || precioHipo : precioHipo, 'hipo'));
+    await crear(row(hipoTipo, hipoTotal, hipoActual, hipoActual ? Number(hipoActual.fields.PrecioUnitario) || precioHipo : precioHipo, 'hipo'));
     if (normalNueva !== normalAnterior) {
-      await deps.createRequest(row(comida, normalNueva, normalActual, normalActual ? Number(normalActual.fields.PrecioUnitario) || 0 : 0, 'normal'));
+      await crear(row(comida, normalNueva, normalActual, normalActual ? Number(normalActual.fields.PrecioUnitario) || 0 : 0, 'normal'));
     }
-    return { aplicado: true, hipoNueva: hipoTotal, normalNueva };
+    return { aplicado: true, hipoNueva: hipoTotal, normalNueva, anuladas };
+  }
+
+  /**
+   * Anula copias automáticas viejas. Solo si lo que cada copia reemplazaba sigue reemplazado por otra fila
+   * (así anular nunca «revive» una solicitud anterior). Sin updateRequest (pruebas antiguas) no hace nada.
+   */
+  async function anularCopias(dayRows, copias) {
+    if (!deps.updateRequest || copias.length === 0) return [];
+    const done = [];
+    for (const copia of copias) {
+      if (!String(copia.fields.SubmissionId || '').startsWith('auto-hipo-')) continue;
+      const target = Number(copia.fields.ReemplazaSolicitudId);
+      const cubierto = !target || dayRows.some((row) => row !== copia && Number(row.fields.ReemplazaSolicitudId) === target
+        && row.fields.EstadoSolicitud !== 'Anulada' && row.fields.EstadoSolicitud !== 'Extraordinaria pendiente');
+      if (!cubierto) continue;
+      try {
+        await deps.updateRequest(copia.id, { EstadoSolicitud: 'Anulada', Observacion: 'Copia repetida de la elección automática; manda la más nueva' });
+        copia.fields.EstadoSolicitud = 'Anulada';
+        done.push(String(copia.id));
+      } catch (error) {
+        log(`No se pudo anular la copia ${copia.id}: ${error && error.message ? error.message : error}`);
+      }
+    }
+    return done;
   }
 
   /**
@@ -148,6 +192,7 @@ function createHipoApplier(deps) {
     state.running = true;
     let last;
     try {
+      let revisado = false;
       do {
         state.again = false;
         try {
@@ -155,6 +200,13 @@ function createHipoApplier(deps) {
         } catch (error) {
           log(`No se pudo pasar lo elegido a Solicitudes (${key}): ${error && error.message ? error.message : error}`);
           last = { error: true };
+        }
+        // Después de escribir, una revisión unos segundos más tarde: si otra instancia escribió a la vez, se cuenta de nuevo
+        // y se anula la copia vieja.
+        if (!state.again && !revisado && last && last.aplicado && recheckMs > 0) {
+          revisado = true;
+          await new Promise((resolve) => setTimeout(resolve, recheckMs));
+          state.again = true;
         }
       } while (state.again);
     } finally {
@@ -180,7 +232,8 @@ function realDeps(log) {
     listChoices: (contratoId, fecha, comida) => graph.getAllListItems('ICH_MENU_ELECCIONES', `filter=fields/Dia eq ${diaNumber(fecha)} and fields/ContratoId eq ${Number(contratoId)}&top=999`)
       .then((items) => items.filter((item) => item.fields.Comida === comida)),
     listRequests: (contratoId) => graph.getAllListItems('ICH_SOLICITUDES_SERVICIO', `filter=fields/ContratoId eq ${Number(contratoId)}&top=999`),
-    createRequest: (fields) => repository.createServiceRequest(fields)
+    createRequest: (fields) => repository.createServiceRequest(fields),
+    updateRequest: (id, fields) => graph.updateListItem('ICH_SOLICITUDES_SERVICIO', id, fields)
   };
 }
 
@@ -189,4 +242,11 @@ function withBudget(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
-module.exports = { createHipoApplier, realDeps, vigentesDelDia, sinCopias, withBudget };
+let compartido;
+/** Un solo aplicador para tótem y celular (mismo candado y misma memoria cuando corren en el mismo servidor). */
+function sharedApplier(log) {
+  if (!compartido) compartido = createHipoApplier(realDeps(log));
+  return compartido;
+}
+
+module.exports = { createHipoApplier, realDeps, sharedApplier, vigentesDelDia, sinCopias, withBudget };

@@ -19,7 +19,8 @@ function world({ normal = 52, extra = [], choicesHipo = 22, choicesNormal = 25, 
     ratePrice: async (_c, tipo) => (tipo === 'Cena hipocalórica' && rate !== null ? rate : undefined),
     listChoices: async () => choices,
     listRequests: async () => requests,
-    createRequest: async (fields) => { nextId += 1; requests.push({ id: String(nextId), fields: { ...fields } }); }
+    createRequest: async (fields) => { nextId += 1; requests.push({ id: String(nextId), fields: { ...fields } }); },
+    recheckMs: 0
   };
   return { applier: createHipoApplier(deps), requests, choices, logs };
 }
@@ -140,6 +141,54 @@ const params = { contratoId: 8, fecha: FECHA, comida: 'Cena' };
   assert.strictEqual(r.aplicado, true);
   assert.strictEqual(r.hipoNueva, 8);
   assert.strictEqual(r.normalNueva, 65);
+
+  // 15) SharePoint tarda en listar lo recién creado: la pasada siguiente usa lo que acaba de escribir (no deja copia).
+  {
+    let id = 500;
+    const rows = [{ id: '1', fields: { ClienteId: 1, ContratoId: 2, FechaServicio: `${FECHA}T00:00:00Z`, TipoServicio: 'Cena', CantidadOficial: 73, EstadoSolicitud: 'Oficial', OrigenSolicitud: 'Cliente', PrecioUnitario: 5000, VersionSolicitud: 1 } }];
+    const visibles = [...rows];
+    const elecciones = [{ id: 'a', fields: { Opcion: 'Hipocalórico', Comida: 'Cena' } }];
+    const ap = createHipoApplier({
+      getContract: async () => ({ id: '2', fields: { ContratoServicio: 'X' } }),
+      ratePrice: async (_c, tipo) => (tipo === 'Cena hipocalórica' ? 3500 : undefined),
+      listChoices: async () => elecciones,
+      listRequests: async () => visibles.slice(), // nunca muestra lo nuevo (retraso de SharePoint)
+      createRequest: async (fields) => { id += 1; const row = { id: String(id), fields: { ...fields } }; rows.push(row); return row; },
+      updateRequest: async () => {},
+      recheckMs: 0
+    });
+    await ap.apply(params);
+    elecciones.push({ id: 'b', fields: { Opcion: 'Hipocalórico', Comida: 'Cena' } });
+    r = await ap.apply(params);
+    assert.strictEqual(r.aplicado, true);
+    const v = vigentesDelDia(rows);
+    assert.deepStrictEqual(v.filter((x) => x.fields.TipoServicio === 'Cena').map((x) => x.fields.CantidadOficial), [71]);
+    assert.deepStrictEqual(v.filter((x) => x.fields.TipoServicio === 'Cena hipocalórica').map((x) => x.fields.CantidadOficial), [2]);
+  }
+
+  // 16) Copias que dejó otra instancia: la vieja se anula y queda una sola fila vigente por comida.
+  {
+    w = world({ normal: 73, choicesHipo: 4, choicesNormal: 30 });
+    const anuladas = [];
+    const deps2 = {
+      getContract: async () => ({ id: '8', fields: { ContratoServicio: 'X' } }),
+      ratePrice: async (_c, tipo) => (tipo === 'Cena hipocalórica' ? 3500 : undefined),
+      listChoices: async () => w.choices,
+      listRequests: async () => w.requests,
+      createRequest: async (fields) => { w.requests.push({ id: String(900 + w.requests.length), fields: { ...fields } }); },
+      updateRequest: async (id, f) => { anuladas.push(String(id)); Object.assign(w.requests.find((x) => x.id === String(id)).fields, f); },
+      recheckMs: 0
+    };
+    const mk = (id, tipo, cant, reemplaza) => w.requests.push({ id, fields: { ClienteId: 3, ContratoId: 8, FechaServicio: `${FECHA}T00:00:00Z`, TipoServicio: tipo, CantidadOficial: cant, EstadoSolicitud: 'Oficial', OrigenSolicitud: 'Cliente', SubmissionId: 'auto-hipo-' + id, ReemplazaSolicitudId: reemplaza } });
+    mk('56', 'Cena hipocalórica', 3); mk('57', 'Cena', 70, 1);
+    mk('58', 'Cena hipocalórica', 4, 56); mk('59', 'Cena', 69, 57);
+    mk('60', 'Cena hipocalórica', 4, 56); mk('61', 'Cena', 69, 57);
+    r = await createHipoApplier(deps2).apply(params);
+    assert.strictEqual(r.sinCambios, true);
+    assert.deepStrictEqual(anuladas.sort(), ['58', '59']);
+    assert.deepStrictEqual(vigentes(w, 'Cena').map((x) => x.id), ['61']);
+    assert.deepStrictEqual(vigentes(w, 'Cena hipocalórica').map((x) => x.id), ['60']);
+  }
 
   console.log('OK _hipoAplicar');
 })().catch((error) => { console.error(error); process.exit(1); });
