@@ -14,6 +14,10 @@
     @media (max-width: 480px) { .ficha-grid { grid-template-columns: 1fr; } }
     .ficha-check { display: flex; gap: 10px; align-items: flex-start; font-weight: normal; margin: 10px 0; }
     .ficha-check input { width: auto; margin-top: 3px; }
+    .ficha-checks { display: flex; flex-wrap: wrap; gap: 0 18px; }
+    .ficha-checks .ficha-check { margin: 6px 0; }
+    .ficha-hint { display: block; font-weight: normal; color: var(--muted); font-size: 0.85rem; margin: -4px 0 8px; }
+    [hidden] { display: none !important; }
     .ficha-summary { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 8px 0 16px; }
     .ficha-summary th { text-align: left; width: 45%; padding: 6px; color: var(--muted); font-weight: 600; vertical-align: top; }
     .ficha-summary td { padding: 6px; border-bottom: 1px solid var(--border); }

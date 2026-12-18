@@ -39,7 +39,9 @@ function createHandlers(deps) {
         opciones: {
           estadosCiviles: core.ESTADOS_CIVILES, afps: core.AFPS, tiposCuenta: core.TIPOS_CUENTA,
           tallas: core.TALLAS, tallasPantalon: core.TALLAS_PANTALON, tallasCalzado: core.TALLAS_CALZADO,
-          preguntas: core.WORKER_FLAGS, declaracion: core.DECLARACION
+          preguntas: core.WORKER_FLAGS, declaracion: core.DECLARACION,
+          parentescos: core.PARENTESCOS, nivelesEducacionales: core.NIVELES_EDUCACIONALES, gruposSanguineos: core.GRUPOS_SANGUINEOS,
+          saludRespuestas: core.SALUD_RESPUESTAS, clasesLicencia: core.CLASES_LICENCIA
         }
       };
     } catch (error) {

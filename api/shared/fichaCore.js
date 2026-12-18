@@ -13,14 +13,22 @@ const TALLAS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 const TALLAS_PANTALON = ['36', '38', '40', '42', '44', '46', '48', '50', '52', '54', '56'];
 const TALLAS_CALZADO = ['34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47', '48'];
 
-/** Preguntas que solo el trabajador sabe responder (las de la empresa las marca Irma al crear el link). */
+/** Mismas listas que el ERP (hrDocModel.ts): el dato se escribe igual en todas las fichas. */
+const PARENTESCOS = ['Madre', 'Padre', 'Cónyuge o conviviente', 'Hijo/a', 'Hermano/a', 'Otro familiar', 'Otra persona'];
+const NIVELES_EDUCACIONALES = ['Básica incompleta', 'Básica completa', 'Media incompleta', 'Media completa', 'Técnico de nivel superior', 'Universitaria incompleta', 'Universitaria completa', 'Postgrado'];
+const GRUPOS_SANGUINEOS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'No sé', 'Prefiero no informar'];
+/** Enfermedades y alergias: siempre se responden; «Sí, tengo» pide escribir cuál (dato sensible, Ley 19.628 reformada por la Ley 21.719). */
+const SALUD_RESPUESTAS = ['No presento', 'Prefiero no informar', 'Sí, tengo'];
+const CLASES_LICENCIA = ['No posee', 'B', 'A1', 'A2', 'A3', 'A4', 'A5', 'C', 'D', 'E', 'F'];
+
+/** Preguntas que solo el trabajador sabe responder (las del trabajo las marca RR.HH. al contratar). Se responden Sí o No. */
 const WORKER_FLAGS = {
-  empleoAnterior: '¿Trabajaste con contrato en otra empresa en los últimos 12 meses?',
-  cargasFamiliares: '¿Quieres tramitar cargas familiares (hijos, cónyuge u otros)?',
-  masDiezAnios: '¿Tienes más de 10 años trabajando con contrato en total?'
+  empleoAnterior: '¿Trabajaste con contrato en otra empresa?',
+  cargasFamiliares: '¿Quieres tramitar cargas familiares (hijos, cónyuge u otros)?'
 };
 
-const DECLARACION = 'Declaro que los datos de esta ficha son verdaderos, completos y actuales, y que avisaré por escrito a RR.HH. apenas cambien. Sé que el primer día debo firmar esta misma ficha impresa, con mi huella.';
+/** La misma declaración que imprime el ERP en la ficha (hrAcuseDocs.ts, FICHA_DECLARACION). */
+const DECLARACION = 'Declaro que los datos de esta ficha son verdaderos y completos, y que son de mi exclusiva responsabilidad. Me comprometo a avisar por escrito a RR.HH. cualquier cambio (domicilio, teléfono, correo electrónico, contacto de emergencia, previsión, cuenta bancaria, estado civil, licencia de conducir y permiso de trabajo, si lo tengo). Sé que entregar información falsa puede tener las consecuencias que establece la ley, incluido el término del contrato cuando corresponda, y que mis pagos o trámites pueden retrasarse si mis datos no están al día. Los datos de salud los entrego en forma voluntaria y solo para que me atiendan en una emergencia (Ley N° 19.628, reformada por la Ley N° 21.719). El primer día firmaré esta misma ficha impresa, con mi huella.';
 
 function normalizeRut(value) {
   return String(value || '').replace(/[^0-9kK]/g, '').toUpperCase();
@@ -81,7 +89,18 @@ function validateFicha(input, todayIso) {
     tipoCuenta: clean(src.tipoCuenta, 40),
     numeroCuenta: clean(src.numeroCuenta, 30),
     contactoEmergencia: clean(src.contactoEmergencia, 120),
+    parentescoEmergencia: clean(src.parentescoEmergencia, 40),
     telefonoEmergencia: clean(src.telefonoEmergencia, 20),
+    nivelEducacional: clean(src.nivelEducacional, 40),
+    tituloProfesional: clean(src.tituloProfesional, 120),
+    numeroCargas: clean(src.numeroCargas, 2),
+    estatura: clean(src.estatura, 3),
+    peso: clean(src.peso, 3),
+    grupoSanguineo: clean(src.grupoSanguineo, 30),
+    enfermedades: clean(src.enfermedades, 200),
+    alergias: clean(src.alergias, 200),
+    licencias: Array.isArray(src.licencias) ? src.licencias.map((v) => clean(v, 10)).filter((v) => CLASES_LICENCIA.indexOf(v) >= 0) : [],
+    licenciaVence: clean(src.licenciaVence, 10),
     tallaRopa: clean(src.tallaRopa, 6).toUpperCase(),
     tallaChaqueta: clean(src.tallaChaqueta, 6).toUpperCase(),
     tallaPantalon: clean(src.tallaPantalon, 6).toUpperCase(),
@@ -99,14 +118,24 @@ function validateFicha(input, todayIso) {
   if (age < 15 || age > 90) return fail('Revisa tu fecha de nacimiento.');
   if (ESTADOS_CIVILES.indexOf(f.estadoCivil) < 0) return fail('Elige tu estado civil.');
   if (!f.domicilio || !f.comuna) return fail('Escribe tu domicilio y tu comuna.');
-  if (f.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.correo)) return fail('Revisa tu correo electrónico.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.correo)) return fail('Escribe tu correo electrónico: es obligatorio.');
   if (!/^[+\d][\d\s]{7,18}$/.test(f.telefono)) return fail('Revisa tu teléfono (ej. +56 9 1234 5678).');
   if (AFPS.indexOf(f.afp) < 0) return fail('Elige tu AFP.');
   if (!/^(Fonasa|Isapre .{2,})$/.test(f.salud)) return fail('Indica si estás en Fonasa o en qué Isapre y plan.');
-  if (f.tipoCuenta && TIPOS_CUENTA.indexOf(f.tipoCuenta) < 0) return fail('Elige el tipo de cuenta.');
-  if ((f.banco || f.numeroCuenta || f.tipoCuenta) && !(f.banco && f.numeroCuenta && f.tipoCuenta)) return fail('Para la cuenta bancaria completa banco, tipo y número (o deja los tres en blanco).');
-  if (f.numeroCuenta && !/^[\d-]{4,30}$/.test(f.numeroCuenta)) return fail('El número de cuenta solo lleva números.');
-  if (!f.contactoEmergencia || !/^[+\d][\d\s]{7,18}$/.test(f.telefonoEmergencia)) return fail('Escribe un contacto de emergencia (nombre y parentesco) y su teléfono.');
+  if (!f.banco || !f.numeroCuenta || TIPOS_CUENTA.indexOf(f.tipoCuenta) < 0) return fail('Completa la cuenta para el pago del sueldo: banco, tipo y número.');
+  if (!/^[\d-]{4,30}$/.test(f.numeroCuenta)) return fail('El número de cuenta solo lleva números.');
+  if (!f.contactoEmergencia || !/^[+\d][\d\s]{7,18}$/.test(f.telefonoEmergencia)) return fail('Escribe el nombre y el teléfono de tu contacto de emergencia.');
+  if (PARENTESCOS.indexOf(f.parentescoEmergencia) < 0) return fail('Elige el parentesco de tu contacto de emergencia.');
+  if (NIVELES_EDUCACIONALES.indexOf(f.nivelEducacional) < 0) return fail('Elige tu nivel educacional.');
+  if (f.licencias.length === 0) return fail('Marca qué licencias de conducir tienes, o «No posee».');
+  if (f.licencias.indexOf('No posee') >= 0 && f.licencias.length > 1) return fail('Si marcas «No posee», no marques otra licencia.');
+  if (f.licencias.indexOf('No posee') < 0 && !isIsoDate(f.licenciaVence)) return fail('Indica cuándo vence tu licencia de conducir.');
+  if (f.licencias.indexOf('No posee') >= 0) f.licenciaVence = '';
+  if (GRUPOS_SANGUINEOS.indexOf(f.grupoSanguineo) < 0) return fail('Elige tu grupo sanguíneo (o «No sé» / «Prefiero no informar»).');
+  if (!f.enfermedades || f.enfermedades === 'Sí, tengo') return fail('Responde si tienes enfermedades: «No presento», «Prefiero no informar» o escribe cuál.');
+  if (!f.alergias || f.alergias === 'Sí, tengo') return fail('Responde si tienes alergias: «No presento», «Prefiero no informar» o escribe a qué.');
+  if (f.estatura && !/^\d{2,3}$/.test(f.estatura)) return fail('La estatura va en centímetros (ej. 165).');
+  if (f.peso && !/^\d{2,3}$/.test(f.peso)) return fail('El peso va en kilos (ej. 70).');
   if (TALLAS.indexOf(f.tallaRopa) < 0) return fail('Elige tu talla de polera.');
   if (TALLAS.indexOf(f.tallaChaqueta) < 0) return fail('Elige tu talla de chaqueta.');
   if (TALLAS_PANTALON.indexOf(f.tallaPantalon) < 0) return fail('Elige tu talla de pantalón.');
@@ -123,6 +152,13 @@ function validateFicha(input, todayIso) {
   if (src.declaracion !== true) return fail('Para enviar debes aceptar la declaración del final.');
   const answers = src.flags && typeof src.flags === 'object' ? src.flags : {};
   const flags = Object.keys(WORKER_FLAGS).filter((key) => answers[key] === true);
+  if (flags.indexOf('cargasFamiliares') >= 0) {
+    if (!/^[1-9]$/.test(f.numeroCargas)) return fail('Indica cuántas cargas familiares quieres tramitar.');
+  } else {
+    f.numeroCargas = '0';
+  }
+  // El ERP guarda las licencias como texto: «B, A2» o «No posee».
+  f.licencias = f.licencias.join(', ');
   if (extranjero) flags.push('extranjero');
   if (age < 18) flags.push('menor');
   return { ok: true, value: { ficha: f, flags } };
@@ -130,5 +166,6 @@ function validateFicha(input, todayIso) {
 
 module.exports = {
   ESTADOS_CIVILES, AFPS, TIPOS_CUENTA, TALLAS, TALLAS_PANTALON, TALLAS_CALZADO, WORKER_FLAGS, DECLARACION,
+  PARENTESCOS, NIVELES_EDUCACIONALES, GRUPOS_SANGUINEOS, SALUD_RESPUESTAS, CLASES_LICENCIA,
   normalizeRut, validateRut, validateFicha
 };
