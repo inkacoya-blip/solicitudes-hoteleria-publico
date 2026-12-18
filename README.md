@@ -93,6 +93,14 @@ Cada trabajador elige, día por día, su **almuerzo y/o cena**: Normal, Hipocal�
 - Lógica: `api/shared/menuCore.js` (reglas puras), `menuHandlers.js` (acciones), `menuRepository.js` (Graph). Pruebas: `node pruebas/_menu.test.js`.
 - Requiere haber abierto el ERP v1.179+ con una cuenta administradora (esquema 3.88.0: crea `ICH_MENU_CANALES`, `ICH_COMENSALES`, `ICH_MENU_ELECCIONES`). La app de Entra ya tiene `Sites.Selected` sobre el sitio, así que no hay permisos nuevos.
 
+## Ficha de ingreso por link (`ficha.html#/f/<token>`, API `/api/ficha/resolve` y `/api/ficha/submit`)
+
+- RR.HH. crea el link en el ERP (Personas › Contratar › «Ficha por link») con el RUT y el cargo: fila en `ICH_FICHA_LINKS` con solo el hash del token, vence en 7 días.
+- El trabajador nuevo llena su ficha en el celular (datos, previsión, cuenta, contacto de emergencia, tallas de polera, chaqueta, pantalón, zapato y primera capa, y 3 preguntas), revisa el resumen y acepta la declaración.
+- `resolve` devuelve solo el cargo y las listas de opciones: nunca datos de nadie. `submit` vuelve a validar todo en el servidor (`api/shared/fichaCore.js`), exige que el RUT coincida con el del link (5 errores anulan el link) y deja la fila «Recibida». Un solo envío por link.
+- En el ERP, Irma revisa la ficha, la usa para contratar (queda «Aceptada») e imprime «Lo que debes traer».
+- Requiere ERP v1.282 (esquema 3.113.0). Pruebas: `node pruebas/_ficha.test.js`.
+
 ## Qué falta para desplegar (requiere permisos que no tengo)
 
 1. **Entra ID App Registration**, con permiso de aplicación (no delegado)

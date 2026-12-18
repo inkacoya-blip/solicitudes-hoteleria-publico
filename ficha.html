@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Ficha de ingreso — Inka Coya Hotelería</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .ficha-section { margin: 18px 0 6px; font-size: 1rem; color: var(--accent-dark); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+    .ficha-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .ficha-grid .full { grid-column: 1 / -1; }
+    @media (max-width: 480px) { .ficha-grid { grid-template-columns: 1fr; } }
+    .ficha-check { display: flex; gap: 10px; align-items: flex-start; font-weight: normal; margin: 10px 0; }
+    .ficha-check input { width: auto; margin-top: 3px; }
+    .ficha-summary { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 8px 0 16px; }
+    .ficha-summary th { text-align: left; width: 45%; padding: 6px; color: var(--muted); font-weight: 600; vertical-align: top; }
+    .ficha-summary td { padding: 6px; border-bottom: 1px solid var(--border); }
+    .ficha-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 24px; }
+    .ficha-actions button { flex: 1 1 160px; }
+  </style>
+</head>
+<body>
+  <main class="card" id="app">
+    <p>Cargando…</p>
+  </main>
+  <script src="ficha.js"></script>
+</body>
+</html>
