@@ -20,7 +20,9 @@ const good = {
   nombres: 'Juan Andrés', apellidos: 'Pérez Soto', rut: '11.111.111-1', nacionalidad: 'Chilena', fechaNacimiento: '1990-05-04',
   estadoCivil: 'Soltero/a', domicilio: 'Atacama 100', comuna: 'Calama', correo: 'Juan@Correo.cl', telefono: '+56 9 1234 5678',
   afp: 'Modelo', salud: 'Fonasa', banco: 'BancoEstado', tipoCuenta: 'Cuenta RUT o Vista', numeroCuenta: '11111111',
-  contactoEmergencia: 'María Soto (madre)', telefonoEmergencia: '+56 9 8765 4321',
+  contactoEmergencia: 'María Soto', parentescoEmergencia: 'Madre', telefonoEmergencia: '+56 9 8765 4321',
+  nivelEducacional: 'Media completa', tituloProfesional: '', numeroCargas: '2', estatura: '', peso: '',
+  grupoSanguineo: 'O+', enfermedades: 'No presento', alergias: 'Prefiero no informar', licencias: ['B', 'A2'], licenciaVence: '2028-03-01',
   tallaRopa: 'M', tallaChaqueta: 'L', tallaPantalon: '42', tallaCalzado: '41', tallaPrimeraCapa: 'M',
   declaracion: true, flags: { cargasFamiliares: true, otra: true }
 };
@@ -38,7 +40,21 @@ const good = {
   assert.strictEqual(core.validateFicha({ ...good, tallaChaqueta: '' }, '2026-12-18').ok, false, 'pide talla de chaqueta');
   assert.strictEqual(core.validateFicha({ ...good, salud: 'Isapre' }, '2026-12-18').ok, false, 'isapre sin nombre');
   assert.strictEqual(core.validateFicha({ ...good, banco: '' }, '2026-12-18').ok, false, 'cuenta incompleta');
-  assert.strictEqual(core.validateFicha({ ...good, banco: '', tipoCuenta: '', numeroCuenta: '' }, '2026-12-18').ok, true, 'cuenta en blanco se acepta');
+  assert.strictEqual(core.validateFicha({ ...good, banco: '', tipoCuenta: '', numeroCuenta: '' }, '2026-12-18').ok, false, 'la cuenta del sueldo es obligatoria');
+  assert.strictEqual(core.validateFicha({ ...good, correo: '' }, '2026-12-18').ok, false, 'el correo es obligatorio');
+  assert.strictEqual(core.validateFicha({ ...good, parentescoEmergencia: '' }, '2026-12-18').ok, false, 'pide parentesco');
+  assert.strictEqual(core.validateFicha({ ...good, grupoSanguineo: '' }, '2026-12-18').ok, false, 'el grupo sanguíneo se responde');
+  assert.strictEqual(core.validateFicha({ ...good, enfermedades: '' }, '2026-12-18').ok, false, 'enfermedades se responde');
+  assert.strictEqual(core.validateFicha({ ...good, alergias: 'Sí, tengo' }, '2026-12-18').ok, false, 'si tiene alergia, escribe cuál');
+  assert.strictEqual(core.validateFicha({ ...good, licencias: [] }, '2026-12-18').ok, false, 'licencias se responde');
+  assert.strictEqual(core.validateFicha({ ...good, licencias: ['No posee', 'B'] }, '2026-12-18').ok, false, 'no posee no se mezcla');
+  assert.strictEqual(core.validateFicha({ ...good, licenciaVence: '' }, '2026-12-18').ok, false, 'con licencia pide vencimiento');
+  const sinLicencia = core.validateFicha({ ...good, licencias: ['No posee'], licenciaVence: '' }, '2026-12-18');
+  assert.ok(sinLicencia.ok && sinLicencia.value.ficha.licencias === 'No posee');
+  assert.strictEqual(v.value.ficha.licencias, 'B, A2');
+  assert.strictEqual(core.validateFicha({ ...good, flags: { cargasFamiliares: true }, numeroCargas: '' }, '2026-12-18').ok, false, 'cuántas cargas');
+  assert.strictEqual(core.validateFicha({ ...good, flags: {} }, '2026-12-18').value.ficha.numeroCargas, '0');
+  assert.strictEqual(core.validateFicha({ ...good, rut: '111111111' }, '2026-12-18').ok, true, 'RUT sin puntos ni guión');
   assert.strictEqual(core.validateFicha({ ...good, nacionalidad: 'Boliviana' }, '2026-12-18').ok, false, 'extranjero pide permiso');
   const ext = core.validateFicha({ ...good, nacionalidad: 'Boliviana', permisoTipo: 'Residencia temporal', permisoVence: '2027-06-30' }, '2026-12-18');
   assert.ok(ext.ok && ext.value.flags.indexOf('extranjero') >= 0);
@@ -52,6 +68,8 @@ const good = {
   const r = await handlers.resolve({ token: TOKEN });
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.cargo, 'Ayudante de Cocina Caliente');
+  assert.deepStrictEqual(Object.keys(r.opciones.preguntas), ['empleoAnterior', 'cargasFamiliares'], 'sin la pregunta de los 10 años');
+  assert.ok(r.opciones.clasesLicencia.indexOf('No posee') === 0 && r.opciones.parentescos.length > 0);
   assert.ok(!JSON.stringify(r).includes('11111111'), 'nunca devuelve el RUT');
 
   const wrong = await handlers.submit({ token: TOKEN, ficha: { ...good, rut: '22.222.222-2' } });
