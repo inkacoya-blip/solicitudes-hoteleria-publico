@@ -85,7 +85,7 @@ label {
   margin: 14px 0 4px;
 }
 
-input[type="number"], input[type="date"], input[type="text"], input[type="email"], input[type="password"], textarea, select {
+input[type="number"], input[type="date"], input[type="text"], input[type="email"], input[type="tel"], input[type="password"], textarea, select {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--border);
